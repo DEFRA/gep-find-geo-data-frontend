@@ -37,7 +37,7 @@ export function context (request) {
     navigation: buildNavigation(request),
     links: {
       viewer: config.get('landModelViewerUrl'),
-      feedback: config.get('feedbackUrl'),
+      landModelFeedback: config.get('landModelFeedbackUrl'),
       guidance: config.get('guidanceUrl'),
       contactEmail: config.get('contactEmail')
     },

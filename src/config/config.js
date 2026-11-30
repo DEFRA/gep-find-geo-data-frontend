@@ -97,11 +97,11 @@ export const config = convict({
     default: 'http://localhost:3002',
     env: 'LAND_MODEL_VIEWER_URL'
   },
-  feedbackUrl: {
+  landModelFeedbackUrl: {
     doc: 'Land Model Feedback frontend base URL for report an issue links',
     format: 'url',
     default: 'http://localhost:3004',
-    env: 'FEEDBACK_URL'
+    env: 'LAND_MODEL_FEEDBACK_URL'
   },
   guidanceUrl: {
     doc: 'Guidance material URL',

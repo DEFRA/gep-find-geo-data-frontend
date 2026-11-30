@@ -28,7 +28,7 @@ export function buildNavigation (request) {
     },
     {
       text: 'Report an issue',
-      href: config.get('feedbackUrl')
+      href: config.get('landModelFeedbackUrl')
     },
     {
       html: 'Guidance<span class="govuk-visually-hidden"> (opens in a new tab)</span>',

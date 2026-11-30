@@ -41,7 +41,7 @@ describe('#homeController', () => {
     expect(hrefs).toEqual(expect.arrayContaining([
       '/search',
       config.get('landModelViewerUrl'),
-      config.get('feedbackUrl'),
+      config.get('landModelFeedbackUrl'),
       guidanceUrl,
       `mailto:${config.get('contactEmail')}`
     ]))
