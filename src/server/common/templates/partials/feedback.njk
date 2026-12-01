@@ -1,0 +1,16 @@
+{% from "govuk/components/feedback/macro.njk" import govukFeedback %}
+
+{% if links.satisfactionSurvey %}
+  {% call govukFeedback({
+    titleText: "Help us to improve this service",
+    classes: "govuk-!-margin-bottom-3"
+  }) %}
+    <p class="govuk-body">
+      Tell us about your experience using ATLAS Search. It takes about 2 minutes, and we read every response to decide what to improve.
+      <a class="govuk-link" href="{{ links.satisfactionSurvey }}" target="_blank" rel="noreferrer noopener">Give us your feedback (opens in a new tab)</a>
+    </p>
+    <p class="govuk-body">
+      This is not for reporting a problem. If something is wrong with the data or the service, <a class="govuk-link" href="{{ links.landModelFeedback }}">Report an issue</a> instead.
+    </p>
+  {% endcall %}
+{% endif %}
