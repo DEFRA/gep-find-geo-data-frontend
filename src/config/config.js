@@ -112,7 +112,7 @@ export const config = convict({
   contactEmail: {
     doc: 'Contact email address for general queries',
     format: 'email',
-    default: 'atlas@defra.gov.uk',
+    default: 'dg-atlas.service@defra.gov.uk',
     env: 'CONTACT_EMAIL'
   },
   log: {
