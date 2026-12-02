@@ -1,0 +1,34 @@
+import { config } from '../../config/config.js'
+
+const exemptPaths = new Set([
+  '/eula', '/cookies', '/privacy', '/accessibility-statement', '/health', '/favicon.ico'
+])
+
+export const eulaGate = {
+  plugin: {
+    name: 'eula-gate',
+    register (server) {
+      server.state(config.get('eula.cookieName'), {
+        encoding: 'none',
+        isHttpOnly: true,
+        isSecure: config.get('isProduction'),
+        isSameSite: 'Lax',
+        path: '/',
+        clearInvalid: true,
+        ignoreErrors: true
+      })
+
+      server.ext('onPostAuth', (request, h) => {
+        const assetPath = config.get('assetPath')
+        if (!request.auth.isAuthenticated || exemptPaths.has(request.path) ||
+          request.path.startsWith('/auth/') ||
+          request.path.startsWith(`${assetPath}/`) ||
+          request.state[config.get('eula.cookieName')] === 'accepted') {
+          return h.continue
+        }
+
+        return h.redirect('/eula').takeover()
+      })
+    }
+  }
+}

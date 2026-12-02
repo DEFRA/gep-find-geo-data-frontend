@@ -4,7 +4,7 @@ import { load } from 'cheerio'
 import { config } from '../../config/config.js'
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
-import { mockAuthCredentials } from '../common/test-helpers/auth.js'
+import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
 
 const { mockSearch } = vi.hoisted(() => ({
   mockSearch: vi.fn()
@@ -55,7 +55,7 @@ describe('#searchController', () => {
 
   describe('backend query', () => {
     test('forwards the parsed query to the client', async () => {
-      await server.inject({
+      await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?q=flood&owner=Natural%20England&owner=Environment%20Agency&dataType=Grid&category=Environment&category=Elevation&keyword=ecology&keyword=landscape&page=3&sort=titleAsc',
         auth: mockAuthCredentials
@@ -77,7 +77,7 @@ describe('#searchController', () => {
     })
 
     test('skips the backend when the query has validation errors', async () => {
-      await server.inject({
+      await injectWithAcceptedEula(server, {
         method: 'GET',
         url: INVALID_DATE_URL,
         auth: mockAuthCredentials
@@ -96,7 +96,7 @@ describe('#searchController', () => {
         })]
       }))
 
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials
@@ -111,7 +111,7 @@ describe('#searchController', () => {
         results: [exampleResult({ resolution: null })]
       }))
 
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials
@@ -121,7 +121,7 @@ describe('#searchController', () => {
     })
 
     test('renders the page heading and search form', async () => {
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials
@@ -133,7 +133,7 @@ describe('#searchController', () => {
     })
 
     test('renders the service navigation with ATLAS Search current', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials
@@ -158,7 +158,7 @@ describe('#searchController', () => {
       test('renders the feedback link when a survey URL is set', async () => {
         config.set('satisfactionSurveyUrl', surveyUrl)
 
-        const { result } = await server.inject({
+        const { result } = await injectWithAcceptedEula(server, {
           method: 'GET',
           url: '/search',
           auth: mockAuthCredentials
@@ -170,7 +170,7 @@ describe('#searchController', () => {
       test('is hidden when no survey URL is set', async () => {
         config.set('satisfactionSurveyUrl', null)
 
-        const { result } = await server.inject({
+        const { result } = await injectWithAcceptedEula(server, {
           method: 'GET',
           url: '/search',
           auth: mockAuthCredentials
@@ -185,7 +185,7 @@ describe('#searchController', () => {
         emptyResponse({ total: 1, results: [exampleResult()] })
       )
 
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?q=flood',
         auth: mockAuthCredentials
@@ -207,7 +207,7 @@ describe('#searchController', () => {
         })
       )
 
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials
@@ -230,7 +230,7 @@ describe('#searchController', () => {
         })
       )
 
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?owner=Natural%20England',
         auth: mockAuthCredentials
@@ -243,7 +243,7 @@ describe('#searchController', () => {
     })
 
     test('renders keyword filters as hidden inputs', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?keyword=ecology&keyword=landscape',
         auth: mockAuthCredentials
@@ -254,7 +254,7 @@ describe('#searchController', () => {
     })
 
     test('renders an empty-state message when no results match', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?q=zzznomatch',
         auth: mockAuthCredentials
@@ -264,7 +264,7 @@ describe('#searchController', () => {
     })
 
     test('renders the Date filter with options', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials
@@ -279,7 +279,7 @@ describe('#searchController', () => {
     })
 
     test('pre-selects the since radio, preserves day/month/year and renders its chip', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?dateMode=since&sinceDate-day=14&sinceDate-month=4&sinceDate-year=2024',
         auth: mockAuthCredentials
@@ -293,7 +293,7 @@ describe('#searchController', () => {
     })
 
     test('pre-selects the time period radio, preserves years and renders both chips', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?dateMode=period&fromYear=2002&toYear=2004',
         auth: mockAuthCredentials
@@ -307,7 +307,7 @@ describe('#searchController', () => {
     })
 
     test('renders the error summary and suppresses the results column on validation errors', async () => {
-      const { result } = await server.inject({
+      const { result } = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: INVALID_DATE_URL,
         auth: mockAuthCredentials
@@ -327,7 +327,7 @@ describe('#searchController', () => {
         emptyResponse({ total: 1, results: [exampleResult()] })
       )
 
-      const response = await server.inject({
+      const response = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search?q=flood',
         headers: { accept: 'application/json' },
@@ -346,7 +346,7 @@ describe('#searchController', () => {
     })
 
     test('returns the error summary and skips the backend on validation errors', async () => {
-      const response = await server.inject({
+      const response = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: INVALID_DATE_URL,
         headers: { accept: 'application/json' },
@@ -363,7 +363,7 @@ describe('#searchController', () => {
     test('returns 500 when the client throws', async () => {
       mockSearch.mockRejectedValueOnce(new Error('GeoNetwork unavailable'))
 
-      const response = await server.inject({
+      const response = await injectWithAcceptedEula(server, {
         method: 'GET',
         url: '/search',
         auth: mockAuthCredentials

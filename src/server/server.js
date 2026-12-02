@@ -26,6 +26,7 @@ import { mockClientAssertion } from './common/helpers/auth/client-assertion/mock
 import { sessionStrategy } from './common/helpers/auth/session-strategy.js'
 import { cookieConsent } from './plugins/cookie-consent.js'
 import { csrf } from './plugins/csrf.js'
+import { eulaGate } from './plugins/eula.js'
 
 export async function createServer () {
   setupProxy()
@@ -99,6 +100,7 @@ export async function createServer () {
     contentSecurityPolicy,
     csrf,
     cookieConsent,
+    eulaGate,
     securityHeaders,
     router
   ])

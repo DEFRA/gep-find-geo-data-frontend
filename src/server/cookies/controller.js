@@ -7,6 +7,8 @@ export const cookiesGetController = {
   handler (request, h) {
     return h.view('cookies/index', {
       pageTitle: 'Cookies',
+      eulaCookieName: config.get('eula.cookieName'),
+      eulaExpiryMonths: config.get('eula.expiryMonths'),
       saved: request.query.saved === 'true',
       currentAnalytics: request.state[config.get('cookieConsent.name')]?.analytics === true,
       hideCookieBanner: true,

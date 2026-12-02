@@ -1,5 +1,6 @@
 import inert from '@hapi/inert'
 
+import { eula } from './eula/index.js'
 import { auth } from './auth/index.js'
 import { cookies } from './cookies/index.js'
 import { dataset, download } from './dataset/index.js'
@@ -20,7 +21,7 @@ export const router = {
       await server.register([health])
 
       // Application specific routes, add your own routes here
-      await server.register([auth, home, cookies, privacy, accessibilityStatement, search, dataset, download])
+      await server.register([auth, eula, home, cookies, privacy, accessibilityStatement, search, dataset, download])
 
       // Static assets
       await server.register([serveStaticFiles])
