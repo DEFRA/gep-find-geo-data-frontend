@@ -4,9 +4,9 @@ import { config } from '../../config/config.js'
 export const csrf = {
   plugin: Crumb,
   options: {
-    // Limit validation to cookie preferences; other application forms use their existing handling.
+    // Validate cookie preferences and EULA acceptance submissions.
     skip: (request) => request.path.startsWith(config.get('assetPath')) ||
-      (request.method !== 'get' && request.path !== '/cookies'),
+      (request.method !== 'get' && !['/cookies', '/eula'].includes(request.path)),
     cookieOptions: {
       isSecure: config.get('isProduction')
     }

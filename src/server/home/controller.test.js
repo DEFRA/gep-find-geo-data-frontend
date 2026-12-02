@@ -3,7 +3,7 @@ import { load } from 'cheerio'
 import { config } from '../../config/config.js'
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
-import { mockAuthCredentials } from '../common/test-helpers/auth.js'
+import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
 
 const guidanceUrl = config.get('guidanceUrl')
 
@@ -16,7 +16,7 @@ describe('#homeController', () => {
     server = await createServer()
     await server.initialize()
 
-    const response = await server.inject({
+    const response = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/',
       auth: mockAuthCredentials

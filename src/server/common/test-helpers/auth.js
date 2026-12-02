@@ -11,3 +11,14 @@ export const mockAuthCredentials = {
     expiresAt: '2099-01-01T00:00:00.000Z'
   }
 }
+
+// Existing page tests represent a user who has completed EULA acceptance.
+export function injectWithAcceptedEula (server, options) {
+  return server.inject({
+    ...options,
+    headers: {
+      ...options.headers,
+      cookie: ['search_find_eula=accepted', options.headers?.cookie].filter(Boolean).join('; ')
+    }
+  })
+}

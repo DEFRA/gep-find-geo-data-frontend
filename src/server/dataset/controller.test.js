@@ -4,7 +4,7 @@ import { load } from 'cheerio'
 
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
-import { mockAuthCredentials } from '../common/test-helpers/auth.js'
+import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
 
 const { mockGetRecord, mockOpenDatasetFile, mockOpenLandModelFile } = vi.hoisted(() => ({
   mockGetRecord: vi.fn(),
@@ -56,7 +56,7 @@ describe('#datasetController', () => {
   test('forwards the id from the URL to the client', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord())
 
-    await server.inject({
+    await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -68,7 +68,7 @@ describe('#datasetController', () => {
   test('renders the record title in the heading and page title', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord())
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -82,7 +82,7 @@ describe('#datasetController', () => {
   test('renders a view on map button', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord())
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -96,7 +96,7 @@ describe('#datasetController', () => {
   test('links to the map from the data access section', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord())
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -114,7 +114,7 @@ describe('#datasetController', () => {
       links: [{ url: 'https://example.com/data.zip', name: 'data.zip', description: '' }]
     }))
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -128,7 +128,7 @@ describe('#datasetController', () => {
   test('omits Data access when there is nothing to show', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord({ catalogueCategories: ['referenceDatasets'], links: [] }))
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -145,7 +145,7 @@ describe('#datasetController', () => {
       ]
     }))
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -162,7 +162,7 @@ describe('#datasetController', () => {
       links: [{ url: 'https://example.com/files/report.zip', name: 'report #1?.zip', description: '' }]
     }))
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -177,7 +177,7 @@ describe('#datasetController', () => {
       links: [{ url: 'https://example.com/data.zip', name: 'data.zip', description: '' }]
     }))
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -192,7 +192,7 @@ describe('#datasetController', () => {
   test('renders category and keyword links as search filters', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord())
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -210,7 +210,7 @@ describe('#datasetController', () => {
       licence: { text: 'Ordnance Survey Licensing Agreement', link: 'https://example.com/licence' }
     }))
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -230,7 +230,7 @@ describe('#datasetController', () => {
       ]
     }))
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -252,7 +252,7 @@ describe('#datasetController', () => {
       ]
     }))
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -270,7 +270,7 @@ describe('#datasetController', () => {
       coordinateReferenceSystem: 'javascript:alert(1)'
     }))
 
-    const { result, statusCode } = await server.inject({
+    const { result, statusCode } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -287,7 +287,7 @@ describe('#datasetController', () => {
       resolution: { scaleDenominators: [250000], distances: ['2 urn:ogc:def:uom:EPSG::9001'] }
     }))
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -304,7 +304,7 @@ describe('#datasetController', () => {
   test('omits Resolution when no value is supplied', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord({ resolution: null }))
 
-    const { result } = await server.inject({
+    const { result } = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -316,7 +316,7 @@ describe('#datasetController', () => {
   test('returns 404 when the record is missing', async () => {
     mockGetRecord.mockResolvedValue(null)
 
-    const response = await server.inject({
+    const response = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -327,7 +327,7 @@ describe('#datasetController', () => {
   })
 
   test('returns 404 when the id is not a uuid', async () => {
-    const response = await server.inject({
+    const response = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/not-a-uuid',
       auth: mockAuthCredentials
@@ -341,7 +341,7 @@ describe('#datasetController', () => {
   test('returns 500 when the client throws', async () => {
     mockGetRecord.mockRejectedValueOnce(new Error('GeoNetwork unavailable'))
 
-    const response = await server.inject({
+    const response = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
@@ -366,7 +366,7 @@ describe('#downloadController', () => {
   test('streams the whole file with its size', async () => {
     mockOpenDatasetFile.mockResolvedValue({ file: 'a,b\n1,2', contentType: 'text/csv', contentLength: 7, fileName: 'data.csv' })
 
-    const response = await server.inject({
+    const response = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/download/92b43165-0dd0-4e69-a712-1e49bb5aa0d0/data.csv',
       headers: { range: 'bytes=2-' },
@@ -383,7 +383,7 @@ describe('#downloadController', () => {
   test('encodes the downloaded file name', async () => {
     mockOpenDatasetFile.mockResolvedValue({ file: 'a,b', contentType: 'text/csv', fileName: 'flood extents €.csv' })
 
-    const response = await server.inject({
+    const response = await injectWithAcceptedEula(server, {
       method: 'GET',
       url: '/dataset/download/92b43165-0dd0-4e69-a712-1e49bb5aa0d0/data.csv',
       auth: mockAuthCredentials
@@ -420,7 +420,7 @@ describe('#land model download', () => {
     mockOpenLandModelFile.mockReset()
   })
 
-  const get = (url, headers = {}) => server.inject({ method: 'GET', url, headers, auth: mockAuthCredentials })
+  const get = (url, headers = {}) => injectWithAcceptedEula(server, { method: 'GET', url, headers, auth: mockAuthCredentials })
 
   const cookieFrom = (response) => response.headers['set-cookie'].map((value) => value.split(';')[0]).join('; ')
 

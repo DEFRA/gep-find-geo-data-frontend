@@ -175,6 +175,14 @@ When a PR is merged into `main`, the [Auto Back-merge](.github/workflows/auto-ba
 
 Hotfixes are handled by the [Publish Hot Fix](.github/workflows/publish-hotfix.yml) workflow, triggered manually from a hotfix branch. Each trigger builds a new patch version (e.g. `0.2.1`, `0.2.2`) so fixes can be re-tested before merging. Deploy hotfix artifacts via the CDP portal.
 
+## EULA acceptance
+
+Users must accept the End User Licence Agreement at `/eula` before accessing the application. The footer links back to this page. Cookie settings, policy pages, authentication and static assets remain accessible before acceptance.
+
+Set `EULA_URL` to override the full licence document URL.
+
+`EULA_COOKIE_EXPIRY_MONTHS` sets the lifetime of the essential `search_find_eula` cookie in positive whole calendar months (default: `12`, one year). Acceptance returns users to their original application path and query string, or Home (`/`) when visiting the EULA page directly. The cookie is HttpOnly, SameSite=Lax and Secure in production. Deleting or expiring it requires acceptance again.
+
 ## Authentication
 
 The service uses OIDC (authorization code flow with PKCE) for user authentication, implemented as a custom Hapi auth scheme wrapping [openid-client](https://www.npmjs.com/package/openid-client).
