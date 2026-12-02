@@ -56,3 +56,8 @@
     </form>
   </div>
 {% endblock %}
+
+{% block footer %}
+  {% include "partials/feedback.njk" %}
+  {{ super() }}
+{% endblock %}

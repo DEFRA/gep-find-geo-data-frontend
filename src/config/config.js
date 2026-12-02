@@ -103,6 +103,13 @@ export const config = convict({
     default: 'http://localhost:3004',
     env: 'LAND_MODEL_FEEDBACK_URL'
   },
+  satisfactionSurveyUrl: {
+    doc: 'Satisfaction survey URL for the Feedback component, hidden when unset',
+    format: 'url',
+    nullable: true,
+    default: null,
+    env: 'SATISFACTION_SURVEY_URL'
+  },
   guidanceUrl: {
     doc: 'Guidance material URL',
     format: 'url',

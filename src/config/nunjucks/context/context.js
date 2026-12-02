@@ -38,6 +38,7 @@ export function context (request) {
     links: {
       viewer: config.get('landModelViewerUrl'),
       landModelFeedback: config.get('landModelFeedbackUrl'),
+      satisfactionSurvey: config.get('satisfactionSurveyUrl'),
       guidance: config.get('guidanceUrl'),
       contactEmail: config.get('contactEmail')
     },

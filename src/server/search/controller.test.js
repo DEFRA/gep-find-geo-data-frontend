@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import { load } from 'cheerio'
 
+import { config } from '../../config/config.js'
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { mockAuthCredentials } from '../common/test-helpers/auth.js'
@@ -140,6 +141,43 @@ describe('#searchController', () => {
 
       const $ = load(result)
       expect($('.govuk-service-navigation__link[aria-current="page"]').attr('href')).toBe('/search')
+    })
+
+    describe('satisfaction survey', () => {
+      const surveyUrl = 'https://survey.example.com/atlas'
+      let originalUrl
+
+      beforeEach(() => {
+        originalUrl = config.get('satisfactionSurveyUrl')
+      })
+
+      afterEach(() => {
+        config.set('satisfactionSurveyUrl', originalUrl)
+      })
+
+      test('renders the feedback link when a survey URL is set', async () => {
+        config.set('satisfactionSurveyUrl', surveyUrl)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url: '/search',
+          auth: mockAuthCredentials
+        })
+
+        expect(load(result)(`.govuk-feedback a[href="${surveyUrl}"]`)).toHaveLength(1)
+      })
+
+      test('is hidden when no survey URL is set', async () => {
+        config.set('satisfactionSurveyUrl', null)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url: '/search',
+          auth: mockAuthCredentials
+        })
+
+        expect(load(result)('.govuk-feedback')).toHaveLength(0)
+      })
     })
 
     test('renders the totals, result titles and dataset links', async () => {
