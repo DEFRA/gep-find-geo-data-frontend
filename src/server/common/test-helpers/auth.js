@@ -1,3 +1,5 @@
+import { config } from '../../../config/config.js'
+
 export const mockAuthCredentials = {
   strategy: 'session',
   credentials: {
@@ -18,7 +20,7 @@ export function injectWithAcceptedEula (server, options) {
     ...options,
     headers: {
       ...options.headers,
-      cookie: ['search_find_eula=accepted', options.headers?.cookie].filter(Boolean).join('; ')
+      cookie: [`${config.get('eula.cookieName')}=accepted`, options.headers?.cookie].filter(Boolean).join('; ')
     }
   })
 }

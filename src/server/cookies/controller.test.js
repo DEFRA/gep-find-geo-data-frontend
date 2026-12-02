@@ -50,6 +50,19 @@ describe('cookie consent integration', () => {
     expect($('iframe')).toHaveLength(0)
   })
 
+  test.each([true, false])('migrates a saved analytics choice of %s to the renamed cookie', async (analytics) => {
+    const legacyName = 'gep-find-geo-data-frontend_policy'
+    const response = await injectWithAcceptedEula(server, {
+      url: '/',
+      auth: mockAuthCredentials,
+      headers: { cookie: policy(analytics).replace(cookieName, legacyName) }
+    })
+
+    expect(readPolicy(response)).toEqual({ essential: true, confirmed: true, analytics })
+    expect(response.headers['set-cookie']).toContainEqual(expect.stringMatching(/^gep-find-geo-data-frontend_policy=.*Max-Age=0/))
+    expect(load(response.payload)('.js-cookies-container')).toHaveLength(0)
+  })
+
   test.each([true, false])('async choice %s is persisted by the server', async (analytics) => {
     const response = await submit({ analytics, async: true })
     expect(response.statusCode).toBe(200)
@@ -121,7 +134,9 @@ describe('cookie consent integration', () => {
     const $ = load(response.payload)
     expect($('input[name="analytics"]:checked').val()).toBe('true')
     expect($('.js-cookies-container')).toHaveLength(0)
-    expect(response.payload).toContain(cookieName)
+    const policyRow = $('tr').filter((_, row) => $('td', row).first().text().trim() === 'atlas_cookies_policy')
+    expect(policyRow).toHaveLength(1)
+    expect(policyRow.find('td').last().text().trim()).toBe('12 months')
     expect(response.payload).not.toContain('Your cookie settings were saved')
   })
 
