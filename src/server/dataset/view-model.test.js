@@ -190,20 +190,25 @@ describe('#dataset view-model', () => {
     expect(unsafe.coordinateReferenceSystemHref).toBeNull()
   })
 
-  test('builds a licence href for recognised licences', () => {
-    const known = buildViewModel(baseRecord({
-      licence: 'Open Government Licence'
+  test('builds the licence href from a safe anchor link', () => {
+    const linked = buildViewModel(baseRecord({
+      licence: { text: 'Ordnance Survey Licensing Agreement', link: 'https://example.com/licence' }
     }), landModelViewerUrl)
-    const unknown = buildViewModel(baseRecord({
-      licence: 'Restricted access - contact publisher'
+    const unlinked = buildViewModel(baseRecord({
+      licence: { text: 'Restricted access - contact publisher', link: null }
+    }), landModelViewerUrl)
+    const unsafe = buildViewModel(baseRecord({
+      licence: { text: 'Unsafe', link: 'javascript:alert(1)' }
     }), landModelViewerUrl)
     const missing = buildViewModel(baseRecord(), landModelViewerUrl)
 
-    expect(known.licenceHref).toBe(
-      'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
-    )
-    expect(unknown.licenceHref).toBeNull()
-    expect(missing.licenceHref).toBeNull()
+    expect(linked.licence).toEqual({
+      text: 'Ordnance Survey Licensing Agreement',
+      href: 'https://example.com/licence'
+    })
+    expect(unlinked.licence).toEqual({ text: 'Restricted access - contact publisher', href: null })
+    expect(unsafe.licence).toEqual({ text: 'Unsafe', href: null })
+    expect(missing.licence).toBeNull()
   })
 
   test('builds use limitation hrefs from safe anchor links', () => {

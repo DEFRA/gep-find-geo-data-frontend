@@ -84,7 +84,7 @@ import { config } from '../../../../config/config.js'
  * @property {string | null} updatedAt
  * @property {string | null} lineage
  * @property {string | null} contactPoint
- * @property {string | null} licence
+ * @property {LinkedText | null} licence
  * @property {LinkedText[]} useLimitation
  * @property {string | null} language
  * @property {string[]} keywords
