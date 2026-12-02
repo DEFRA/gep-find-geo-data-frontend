@@ -20,27 +20,27 @@ describe('EULA acceptance', () => {
   })
 
   const get = (url, cookie = '') => server.inject({ url, auth: mockAuthCredentials, headers: { cookie } })
-  async function submit (payload) {
-    const page = await get('/eula')
+  async function submit (payload, url = '/eula') {
+    const page = await get(url)
     const $ = load(page.payload)
     return server.inject({
       method: 'POST',
       url: '/eula',
       auth: mockAuthCredentials,
       headers: { cookie: page.headers['set-cookie'].map(value => value.split(';')[0]).join('; ') },
-      payload: { crumb: $('input[name="crumb"]').val(), ...payload }
+      payload: { crumb: $('input[name="crumb"]').val(), returnUrl: $('input[name="returnUrl"]').val(), ...payload }
     })
   }
 
   test.each(['/', '/search', '/search?q=water', '/dataset/00000000-0000-4000-8000-000000000001', '/dataset/download/id/file', '/dataset/id/land-model-download'])('requires acceptance for %s', async (url) => {
     const response = await get(url)
     expect(response.statusCode).toBe(302)
-    expect(response.headers.location).toBe('/eula')
+    expect(response.headers.location).toBe(`/eula?returnUrl=${encodeURIComponent(url)}`)
     expect(response.headers['cache-control']).toContain('no-store')
   })
 
   test.each(['false', 'true', 'rejected', ''])('does not accept an invalid cookie value: %s', async (value) => {
-    expect((await get('/search', `${cookieName}=${value}`)).headers.location).toBe('/eula')
+    expect((await get('/search', `${cookieName}=${value}`)).headers.location).toBe('/eula?returnUrl=%2Fsearch')
   })
 
   test('accepted users reach search and can revisit the EULA using the footer', async () => {
@@ -106,6 +106,26 @@ describe('EULA acceptance', () => {
     } finally {
       config.set('eula.expiryMonths', 12)
     }
+  })
+
+  test.each(['/dataset/04dc895b-e25d-485d-9b0c-d912a0259da8', '/search?q=water&sort=titleAsc'])('returns to the original destination %s after acceptance', async url => {
+    const redirect = await get(url)
+    const response = await submit({ acceptEula: 'accepted' }, redirect.headers.location)
+    expect(response.headers.location).toBe(url)
+  })
+
+  test('preserves the destination after a validation error', async () => {
+    const url = '/search?q=water&sort=titleAsc'
+    const response = await submit({}, `/eula?returnUrl=${encodeURIComponent(url)}`)
+    expect(response.statusCode).toBe(400)
+    expect(load(response.payload)('input[name="returnUrl"]').val()).toBe(url)
+  })
+
+  test.each(['https://evil.com', '//evil.com', '/.//evil.com', '/\\evil.com'])('rejects unsafe return URL %s on both GET and POST', async returnUrl => {
+    const page = await get(`/eula?returnUrl=${encodeURIComponent(returnUrl)}`)
+    expect(load(page.payload)('input[name="returnUrl"]').val()).toBe('/')
+    const response = await submit({ acceptEula: 'accepted', returnUrl })
+    expect(response.headers.location).toBe('/')
   })
 
   test('rejects acceptance without a CSRF token', async () => {

@@ -24,6 +24,7 @@
       </ul>
       <p class="govuk-body"><a class="govuk-link" href="{{ eulaUrl }}" target="_blank" rel="noreferrer noopener">Read the full End User Licence Agreement (opens in new tab)</a></p>
       <form method="post" action="/eula" novalidate>
+        <input type="hidden" name="returnUrl" value="{{ returnUrl }}">
         <input type="hidden" name="crumb" value="{{ crumb }}">
         {{ govukCheckboxes({
           name: "acceptEula",

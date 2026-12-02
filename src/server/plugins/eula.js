@@ -27,7 +27,8 @@ export const eulaGate = {
           return h.continue
         }
 
-        return h.redirect('/eula').takeover()
+        const returnUrl = encodeURIComponent(request.path + request.url.search)
+        return h.redirect(`/eula?returnUrl=${returnUrl}`).takeover()
       })
     }
   }
