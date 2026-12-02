@@ -1,5 +1,6 @@
 import { addMonths } from 'date-fns'
 import { config } from '../../config/config.js'
+import { statusCodes } from '../common/constants/status-codes.js'
 
 const errorMessage = 'Confirm that you accept the licence terms to continue'
 
@@ -9,7 +10,7 @@ function render (h, error = false, accepted = false) {
     eulaUrl: config.get('eula.url'),
     accepted,
     errorMessage: error ? errorMessage : null
-  }).code(error ? 400 : 200)
+  }).code(error ? statusCodes.badRequest : statusCodes.ok)
 }
 
 export const eulaGetController = {
