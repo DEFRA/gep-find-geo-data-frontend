@@ -1,5 +1,4 @@
 import { fileFormat } from '../common/constants/file-formats.js'
-import { licenceUrl } from '../common/constants/licences.js'
 import { kindFromCategories } from './land-model/downloads.js'
 import { buildLandModelDownload } from './land-model/view-model.js'
 
@@ -201,7 +200,7 @@ function buildViewModel (record, landModelViewerUrl, landModel = {}) {
     landModelDownload,
     serviceLinks,
     downloadLinks,
-    licenceHref: licenceUrl(record.licence),
+    licence: record.licence ? linkedTextItem(record.licence) : null,
     useLimitations: (record.useLimitation ?? []).map(linkedTextItem),
     coordinateReferenceSystemHref: safeUrl(record.coordinateReferenceSystem),
     categoryLinks: tagLinks(record.categories ?? [], 'category'),

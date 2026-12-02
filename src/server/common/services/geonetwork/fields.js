@@ -6,6 +6,7 @@ import {
   firstDatedEntry,
   firstDefault,
   firstEmail,
+  firstLinkedDefault,
   firstNestedCode,
   keywordDefaults,
   linkArray,
@@ -115,7 +116,7 @@ const fields = {
   },
   licence: {
     source: ['MD_ConstraintsUseLimitationObject'],
-    hitAccessor: firstDefault('MD_ConstraintsUseLimitationObject')
+    hitAccessor: firstLinkedDefault('MD_ConstraintsUseLimitationObject')
   },
   useLimitation: {
     source: ['MD_LegalConstraintsOtherConstraintsObject'],

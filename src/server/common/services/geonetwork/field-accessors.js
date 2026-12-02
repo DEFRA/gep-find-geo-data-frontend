@@ -88,6 +88,14 @@ function firstEmail (name) {
 
 /**
  * @param {string} name
+ * @returns {(src: object) => import('./client.js').LinkedText | null}
+ */
+function firstLinkedDefault (name) {
+  return (src) => allLinkedDefaults(name)(src)[0] ?? null
+}
+
+/**
+ * @param {string} name
  * @returns {(src: object) => string | null}
  */
 function firstNestedCode (name) {
@@ -208,6 +216,7 @@ export {
   firstDatedEntry,
   firstDefault,
   firstEmail,
+  firstLinkedDefault,
   firstNestedCode,
   keywordDefaults,
   linkArray,

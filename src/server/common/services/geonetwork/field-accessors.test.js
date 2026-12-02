@@ -6,6 +6,7 @@ import {
   firstDatedEntry,
   firstDefault,
   firstEmail,
+  firstLinkedDefault,
   firstNestedCode,
   keywordDefaults,
   linkArray,
@@ -153,6 +154,22 @@ describe('#field-accessors', () => {
 
     test('returns an empty array when the field is missing', () => {
       expect(allLinkedDefaults('MD_LegalConstraintsOtherConstraintsObject')({})).toEqual([])
+    })
+  })
+
+  describe('firstLinkedDefault', () => {
+    test('returns the first entry with text and any anchor link', () => {
+      expect(firstLinkedDefault('MD_ConstraintsUseLimitationObject')({
+        MD_ConstraintsUseLimitationObject: [
+          {},
+          { default: 'Ordnance Survey Licensing Agreement', link: 'https://example.com/licence' },
+          { default: 'Open Government Licence' }
+        ]
+      })).toEqual({ text: 'Ordnance Survey Licensing Agreement', link: 'https://example.com/licence' })
+    })
+
+    test('returns null when the field is missing', () => {
+      expect(firstLinkedDefault('MD_ConstraintsUseLimitationObject')({})).toBeNull()
     })
   })
 

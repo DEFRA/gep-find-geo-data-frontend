@@ -69,8 +69,11 @@ const topics = [
   'Inland waters'
 ]
 
-const openLicence = 'Open Government Licence'
-const restrictedLicence = 'Restricted access - contact publisher'
+const openLicence = {
+  text: 'Open Government Licence',
+  link: 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
+}
+const restrictedLicence = { text: 'Restricted access - contact publisher', link: null }
 
 const formatOptions = [
   'Open format | Shapefile (SHP)',

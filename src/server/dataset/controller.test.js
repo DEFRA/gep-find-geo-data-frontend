@@ -207,7 +207,7 @@ describe('#datasetController', () => {
 
   test('renders the licence link to open in a new tab', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord({
-      licence: 'Open Government Licence'
+      licence: { text: 'Ordnance Survey Licensing Agreement', link: 'https://example.com/licence' }
     }))
 
     const { result, statusCode } = await server.inject({
@@ -217,8 +217,8 @@ describe('#datasetController', () => {
     })
 
     expect(statusCode).toBe(statusCodes.ok)
-    expect(result).toContain('href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noreferrer noopener"')
-    expect(result).toContain('Open Government Licence (opens in new tab)')
+    expect(result).toContain('href="https://example.com/licence" target="_blank" rel="noreferrer noopener"')
+    expect(result).toContain('Ordnance Survey Licensing Agreement (opens in new tab)')
   })
 
   test('renders use limitation anchors and URLs as links', async () => {
