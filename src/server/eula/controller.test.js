@@ -52,6 +52,21 @@ describe('EULA acceptance', () => {
     expect(load(page.payload)('input[name="acceptEula"]:checked')).toHaveLength(1)
   })
 
+  test.each(['/search', '/eula'])('migrates existing acceptance on %s', async url => {
+    const response = await get(url, 'search_find_eula=accepted')
+    expect(response.statusCode).toBe(200)
+    expect(response.headers['set-cookie']).toContainEqual(expect.stringMatching(/^atlas_eula=accepted;/))
+    expect(response.headers['set-cookie']).toContainEqual(expect.stringMatching(/^search_find_eula=.*Max-Age=0/))
+    if (url === '/eula') {
+      expect(load(response.payload)('input[name="acceptEula"]:checked')).toHaveLength(1)
+    }
+  })
+
+  test('ignores a legacy acceptance when the renamed cookie is present with an invalid value', async () => {
+    const response = await get('/search', 'atlas_eula=rejected; search_find_eula=accepted')
+    expect(response.headers.location).toBe('/eula?returnUrl=%2Fsearch')
+  })
+
   test.each(['', `${cookieName}=false`, `${cookieName}=true`, `${cookieName}=rejected`])('leaves the checkbox unchecked without saved acceptance: %s', async cookie => {
     const page = await get('/eula', cookie)
     expect(page.statusCode).toBe(200)

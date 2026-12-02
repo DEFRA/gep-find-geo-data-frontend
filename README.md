@@ -181,7 +181,7 @@ Users must accept the End User Licence Agreement at `/eula` before accessing the
 
 Set `EULA_URL` to override the full licence document URL.
 
-`EULA_COOKIE_EXPIRY_MONTHS` sets the lifetime of the essential `search_find_eula` cookie in positive whole calendar months (default: `12`, one year). Acceptance returns users to their original application path and query string, or Home (`/`) when visiting the EULA page directly. The cookie is HttpOnly, SameSite=Lax and Secure in production. Deleting or expiring it requires acceptance again.
+`EULA_COOKIE_EXPIRY_MONTHS` sets the lifetime of the essential `atlas_eula` cookie in positive whole calendar months (default: `12` months). Acceptance returns users to their original application path and query string, or Home (`/`) when visiting the EULA page directly. The cookie is HttpOnly, SameSite=Lax and Secure in production. Deleting or expiring it requires acceptance again.
 
 ## Authentication
 

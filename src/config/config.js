@@ -311,7 +311,7 @@ export const config = convict({
     cookieName: {
       doc: 'Cookie recording acceptance of the Search and Find EULA',
       format: String,
-      default: 'search_find_eula'
+      default: 'atlas_eula'
     },
     expiryMonths: {
       doc: 'Number of calendar months to remember EULA acceptance',
@@ -330,7 +330,7 @@ export const config = convict({
     name: {
       doc: 'Service-specific cookie consent policy name',
       format: String,
-      default: 'gep-find-geo-data-frontend_policy'
+      default: 'atlas_cookies_policy'
     },
     policy: {
       clearInvalid: { format: Boolean, default: true },
