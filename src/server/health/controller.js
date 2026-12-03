@@ -1,9 +1,11 @@
+import { Session } from 'node:inspector/promises'
 import { PerformanceObserver, performance } from 'node:perf_hooks'
 import { setTimeout } from 'node:timers/promises'
 
 import { statusCodes } from '../common/constants/status-codes.js'
 
 const SAMPLE_MS = 5000
+const PROFILE_MS = 10000
 const MB = 1024 * 1024
 
 const percent = (part, whole) => Number((part / whole * 100).toFixed(1))
@@ -59,5 +61,30 @@ export const statsController = {
         external: Math.round(memory.external / MB)
       }
     })
+  }
+}
+
+// TODO: remove me, temp debugging endpoint
+export const profileController = {
+  options: {
+    auth: false
+  },
+  async handler (_request, h) {
+    const session = new Session()
+    session.connect()
+
+    try {
+      await session.post('Profiler.enable')
+      await session.post('Profiler.start')
+      await setTimeout(PROFILE_MS)
+      const { profile } = await session.post('Profiler.stop')
+
+      return h
+        .response(JSON.stringify(profile))
+        .type('application/json')
+        .header('Content-Disposition', 'attachment; filename="node.cpuprofile"')
+    } finally {
+      session.disconnect()
+    }
   }
 }
