@@ -15,6 +15,19 @@ function statusCodeMessage (statusCode) {
   }
 }
 
+/**
+ * @param {import('@hapi/hapi').ResponseObject} errorResponse
+ * @param {import('@hapi/boom').Boom} boom
+ * @returns {import('@hapi/hapi').ResponseObject}
+ */
+function withBoomHeaders (errorResponse, boom) {
+  for (const [name, value] of Object.entries(boom.output.headers)) {
+    errorResponse.header(name, String(value))
+  }
+
+  return errorResponse
+}
+
 export function catchAll (request, h) {
   const { response } = request
 
@@ -31,17 +44,23 @@ export function catchAll (request, h) {
 
   const accept = request.headers.accept || ''
   if (accept.includes('application/json')) {
-    return h
-      .response({ statusCode, error: errorMessage })
-      .code(statusCode)
-      .type('application/json')
+    return withBoomHeaders(
+      h
+        .response({ statusCode, error: errorMessage })
+        .code(statusCode)
+        .type('application/json'),
+      response
+    )
   }
 
-  return h
-    .view('error/index', {
-      pageTitle: errorMessage,
-      heading: statusCode,
-      message: errorMessage
-    })
-    .code(statusCode)
+  return withBoomHeaders(
+    h
+      .view('error/index', {
+        pageTitle: errorMessage,
+        heading: statusCode,
+        message: errorMessage
+      })
+      .code(statusCode),
+    response
+  )
 }

@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import Boom from '@hapi/boom'
 import { vi } from 'vitest'
 import { load } from 'cheerio'
@@ -33,6 +34,19 @@ function exampleRecord (overrides = {}) {
     keywords: ['Habitats and biotopes', 'landscape', 'Habitats', 'Natural England', 'Open Data', 'ecology'],
     owner: 'Environment Agency',
     updatedAt: '2026-04-10T00:00:00Z',
+    ...overrides
+  }
+}
+
+function storedFile (body, overrides = {}) {
+  const bytes = Buffer.from(body)
+  return {
+    contentType: 'text/csv',
+    contentLength: bytes.length,
+    etag: '"0x8DC1A2B3C4D5E6F"',
+    lastModified: new Date('2026-01-02T03:04:05Z'),
+    fileName: 'data.csv',
+    stream: vi.fn(async (offset = 0, count = bytes.length - offset) => Readable.from([bytes.subarray(offset, offset + count)], { objectMode: false })),
     ...overrides
   }
 }
@@ -363,31 +377,137 @@ describe('#downloadController', () => {
     await server.stop({ timeout: 0 })
   })
 
-  test('streams the whole file with its size', async () => {
-    mockOpenDatasetFile.mockResolvedValue({ file: 'a,b\n1,2', contentType: 'text/csv', contentLength: 7, fileName: 'data.csv' })
+  const download = (headers = {}, method = 'GET') => injectWithAcceptedEula(server, {
+    method,
+    url: '/dataset/download/92b43165-0dd0-4e69-a712-1e49bb5aa0d0/data.csv',
+    headers,
+    auth: mockAuthCredentials
+  })
 
-    const response = await injectWithAcceptedEula(server, {
-      method: 'GET',
-      url: '/dataset/download/92b43165-0dd0-4e69-a712-1e49bb5aa0d0/data.csv',
-      headers: { range: 'bytes=2-' },
-      auth: mockAuthCredentials
-    })
+  test('streams the whole file with resume headers', async () => {
+    const file = storedFile('a,b\n1,2')
+    mockOpenDatasetFile.mockResolvedValue(file)
+
+    const response = await download()
 
     expect(mockOpenDatasetFile).toHaveBeenCalledWith('92b43165-0dd0-4e69-a712-1e49bb5aa0d0', 'data.csv')
+    expect(file.stream).toHaveBeenCalledWith()
     expect(response.statusCode).toBe(statusCodes.ok)
-    expect(response.headers['content-length']).toBe('7')
-    expect(response.headers['accept-ranges']).toBeUndefined()
+    expect(response.headers).toMatchObject({
+      'content-length': 7,
+      'accept-ranges': 'bytes',
+      etag: '"0x8DC1A2B3C4D5E6F"',
+      'last-modified': 'Fri, 02 Jan 2026 03:04:05 GMT'
+    })
     expect(response.payload).toBe('a,b\n1,2')
   })
 
-  test('encodes the downloaded file name', async () => {
-    mockOpenDatasetFile.mockResolvedValue({ file: 'a,b', contentType: 'text/csv', fileName: 'flood extents €.csv' })
+  test.each([
+    ['bytes=2-', 2, 6],
+    ['bytes=2-3', 2, 3],
+    ['bytes=2-99', 2, 6],
+    ['bytes=-2', 5, 6]
+  ])('reads %s from storage', async (range, start, end) => {
+    const file = storedFile('a,b\n1,2')
+    mockOpenDatasetFile.mockResolvedValue(file)
 
-    const response = await injectWithAcceptedEula(server, {
-      method: 'GET',
-      url: '/dataset/download/92b43165-0dd0-4e69-a712-1e49bb5aa0d0/data.csv',
-      auth: mockAuthCredentials
-    })
+    const response = await download({ range, 'if-range': '"0x8DC1A2B3C4D5E6F"' })
+
+    expect(file.stream).toHaveBeenCalledWith(start, end - start + 1)
+    expect(response.statusCode).toBe(statusCodes.partialContent)
+    expect(response.headers['content-range']).toBe(`bytes ${start}-${end}/7`)
+    expect(response.headers['content-length']).toBe(end - start + 1)
+    expect(response.payload).toBe('a,b\n1,2'.slice(start, end + 1))
+  })
+
+  test.each([
+    ['a stale If-Range', { range: 'bytes=2-', 'if-range': '"0x8DB9F8E7D6C5B4A"' }],
+    ['a gzipped If-Range', { range: 'bytes=2-', 'if-range': '"0x8DC1A2B3C4D5E6F-gzip"' }],
+    ['multiple ranges', { range: 'bytes=0-1,3-4' }]
+  ])('sends the whole file for %s', async (_name, headers) => {
+    const file = storedFile('a,b\n1,2')
+    mockOpenDatasetFile.mockResolvedValue(file)
+
+    const response = await download(headers)
+
+    expect(file.stream).toHaveBeenCalledWith()
+    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.payload).toBe('a,b\n1,2')
+  })
+
+  test.each([
+    ['a,b\n1,2', 'bytes=7-', 'bytes */7'],
+    ['a,b\n1,2', 'bytes=-0', 'bytes */7'],
+    ['a,b\n1,2', 'bytes=3-1', 'bytes */7'],
+    ['', 'bytes=0-', 'bytes */0']
+  ])('rejects %j %s as unsatisfiable', async (body, range, contentRange) => {
+    const file = storedFile(body)
+    mockOpenDatasetFile.mockResolvedValue(file)
+
+    const response = await download({ range })
+
+    expect(file.stream).not.toHaveBeenCalled()
+    expect(response.statusCode).toBe(statusCodes.rangeNotSatisfiable)
+    expect(response.headers['content-range']).toBe(contentRange)
+  })
+
+  test.each([
+    ['text/csv', 'data.csv'],
+    ['application/octet-stream', 'data.csv']
+  ])('gzips %s %s', async (contentType, fileName) => {
+    mockOpenDatasetFile.mockResolvedValue(storedFile('a,b\n'.repeat(1000), { contentType, fileName }))
+
+    const response = await download({ 'accept-encoding': 'gzip' })
+
+    expect(response.headers['content-encoding']).toBe('gzip')
+    expect(response.headers['content-length']).toBeUndefined()
+    expect(response.headers.etag).toBe('"0x8DC1A2B3C4D5E6F-gzip"')
+  })
+
+  test('answers HEAD without reading the file', async () => {
+    const file = storedFile('a,b\n1,2')
+    mockOpenDatasetFile.mockResolvedValue(file)
+
+    const response = await download({ range: 'bytes=2-' }, 'HEAD')
+
+    expect(file.stream).not.toHaveBeenCalled()
+    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.headers['content-length']).toBe(7)
+  })
+
+  test('sends an empty file as a download', async () => {
+    mockOpenDatasetFile.mockResolvedValue(storedFile(''))
+
+    const response = await download()
+
+    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.payload).toBe('')
+  })
+
+  test('keeps the plain ETag on a partial response', async () => {
+    mockOpenDatasetFile.mockResolvedValue(storedFile('a,b\n'.repeat(1000)))
+
+    const response = await download({ range: 'bytes=2-', 'accept-encoding': 'gzip' })
+
+    expect(response.statusCode).toBe(statusCodes.partialContent)
+    expect(response.headers.etag).toBe('"0x8DC1A2B3C4D5E6F"')
+  })
+
+  test('sends untyped binary files uncompressed', async () => {
+    const body = 'a,b\n'.repeat(1000)
+    mockOpenDatasetFile.mockResolvedValue(storedFile(body, { contentType: 'application/octet-stream', fileName: 'grid.gpkg' }))
+
+    const response = await download({ 'accept-encoding': 'gzip' })
+
+    expect(response.headers['content-encoding']).toBeUndefined()
+    expect(response.headers['content-length']).toBe(body.length)
+    expect(response.payload).toBe(body)
+  })
+
+  test('encodes the downloaded file name', async () => {
+    mockOpenDatasetFile.mockResolvedValue(storedFile('a,b', { fileName: 'flood extents €.csv' }))
+
+    const response = await download()
 
     expect(response.statusCode).toBe(statusCodes.ok)
     expect(response.headers['content-disposition']).toBe("attachment; filename*=UTF-8''flood%20extents%20%E2%82%AC.csv")
@@ -513,17 +633,27 @@ describe('#land model download', () => {
   })
 
   test('streams the whole selected file', async () => {
-    mockOpenLandModelFile.mockResolvedValue({ file: 'gpkg bytes', contentType: 'application/octet-stream', contentLength: 10, fileName: 'grid-10m.gpkg' })
+    mockOpenLandModelFile.mockResolvedValue(storedFile('gpkg bytes', { contentType: 'application/octet-stream', fileName: 'grid-10m.gpkg' }))
 
-    const response = await get(`${downloadUrl}?gridSize=10m&area=NY&format=gpkg`, { range: 'bytes=5-' })
+    const response = await get(`${downloadUrl}?gridSize=10m&area=NY&format=gpkg`)
 
     expect(mockOpenLandModelFile).toHaveBeenCalledWith('NY/grid-10m.gpkg')
     expect(response.statusCode).toBe(statusCodes.ok)
-    expect(response.headers['content-length']).toBe('10')
-    expect(response.headers['accept-ranges']).toBeUndefined()
+    expect(response.headers['content-length']).toBe(10)
+    expect(response.headers['accept-ranges']).toBe('bytes')
     expect(response.headers['content-type']).toBe('application/geopackage+sqlite3')
     expect(response.headers['content-disposition']).toBe("attachment; filename*=UTF-8''grid-10m-NY.gpkg")
     expect(response.payload).toBe('gpkg bytes')
+  })
+
+  test('resumes the selected file', async () => {
+    mockOpenLandModelFile.mockResolvedValue(storedFile('gpkg bytes', { fileName: 'grid-10m.gpkg' }))
+
+    const response = await get(`${downloadUrl}?gridSize=10m&area=NY&format=gpkg`, { range: 'bytes=5-', 'if-range': '"0x8DC1A2B3C4D5E6F"' })
+
+    expect(response.statusCode).toBe(statusCodes.partialContent)
+    expect(response.headers['content-range']).toBe('bytes 5-9/10')
+    expect(response.payload).toBe('bytes')
   })
 
   test('redirects with an error for a format not offered', async () => {

@@ -3,11 +3,13 @@ import * as mock from './mock.js'
 import { config } from '../../../../config/config.js'
 
 /**
- * @typedef {Object} FileStream
- * @property {import('@azure/storage-file-datalake').NodeJSReadableStream} file
+ * @typedef {Object} DashFile
  * @property {string} contentType
- * @property {number} [contentLength]
+ * @property {number} contentLength
+ * @property {string} etag
+ * @property {Date} lastModified
  * @property {string} fileName
+ * @property {(offset?: number, count?: number) => Promise<import('@azure/storage-file-datalake').NodeJSReadableStream>} stream Omitting count runs to the end of the file
  */
 
 function client () {
@@ -18,7 +20,7 @@ function client () {
  * Rejects with a Boom 404 when the file does not exist.
  * @param {string} [id]
  * @param {string} [fileName]
- * @returns {Promise<FileStream>}
+ * @returns {Promise<DashFile>}
  */
 async function openDatasetFile (id, fileName) {
   return client().openDatasetFile(id, fileName)
@@ -27,7 +29,7 @@ async function openDatasetFile (id, fileName) {
 /**
  * Rejects with a Boom 404 when the file does not exist.
  * @param {string} filePath Relative to the land model data folder.
- * @returns {Promise<FileStream>}
+ * @returns {Promise<DashFile>}
  */
 async function openLandModelFile (filePath) {
   return client().openLandModelFile(filePath)

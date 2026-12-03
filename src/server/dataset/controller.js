@@ -1,4 +1,5 @@
 import Accept from '@hapi/accept'
+import Ammo from '@hapi/ammo'
 import Boom from '@hapi/boom'
 
 import { config } from '../../config/config.js'
@@ -54,13 +55,69 @@ async function landModelPartials (request, viewModel) {
 }
 
 /**
- * @param {import('@hapi/hapi').ResponseObject} response
- * @param {number} [contentLength]
- * @returns {import('@hapi/hapi').ResponseObject}
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('../common/services/dash/client.js').DashFile} file
+ * @returns {import('@hapi/ammo').Range | null} null for the whole file
+ * @throws {import('@hapi/boom').Boom} 416 when the range is unsatisfiable
  */
-function withContentLength (response, contentLength) {
-  if (contentLength) {
-    response.header('Content-Length', String(contentLength))
+function requestedRange (request, file) {
+  const { range, 'if-range': ifRange } = request.headers
+  if (request.method !== 'get' || typeof range !== 'string') {
+    return null
+  }
+
+  if (ifRange && ifRange !== file.etag) {
+    return null
+  }
+
+  const ranges = Ammo.header(range, file.contentLength)
+  if (!ranges) {
+    const error = Boom.rangeNotSatisfiable()
+    error.output.headers['content-range'] = `bytes */${file.contentLength}`
+    throw error
+  }
+
+  return ranges.length === 1 ? ranges[0] : null
+}
+
+/**
+ * @param {import('@hapi/hapi').Request} request
+ * @param {import('@hapi/hapi').ResponseToolkit} h
+ * @param {import('../common/services/dash/client.js').DashFile} file
+ * @param {{ contentType: string, fileName: string }} options
+ * @returns {Promise<import('@hapi/hapi').ResponseObject>}
+ */
+async function downloadResponse (request, h, file, { contentType, fileName }) {
+  const size = file.contentLength
+  const range = requestedRange(request, file)
+
+  // octet-stream doesn't say what the file is, so check its extension before letting Hapi compress it
+  const mime = /** @type {{ compressible?: boolean }} */ (request.server.mime.path(fileName))
+  if (contentType === 'application/octet-stream' && !mime.compressible) {
+    request.info.acceptEncoding = 'identity'
+  }
+
+  const count = range ? range.to - range.from + 1 : size
+  let body = null
+  if (request.method !== 'head') {
+    body = range ? await file.stream(range.from, count) : await file.stream()
+  }
+
+  const response = h
+    .response(body)
+    .code(range ? statusCodes.partialContent : statusCodes.ok)
+    .type(contentType)
+    .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`)
+    .header('Accept-Ranges', 'bytes')
+    .header('ETag', file.etag)
+    .header('Last-Modified', file.lastModified.toUTCString())
+    .bytes(count)
+
+  // Compressed responses get an appended -gzip ETag, so If-Range can't resume (ranges aren't compressed)
+  response.settings.varyEtag = !range
+
+  if (range) {
+    response.header('Content-Range', `bytes ${range.from}-${range.to}/${size}`)
   }
 
   return response
@@ -93,11 +150,9 @@ export const downloadController = {
   async handler (request, h) {
     const { id, fileName } = request.params
 
-    const fileStream = await dash.openDatasetFile(id, fileName)
+    const file = await dash.openDatasetFile(id, fileName)
 
-    const response = h.response(fileStream.file).type(fileStream.contentType).header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileStream.fileName)}`)
-
-    return withContentLength(response, fileStream.contentLength)
+    return downloadResponse(request, h, file, { contentType: file.contentType, fileName: file.fileName })
   }
 }
 
@@ -121,9 +176,9 @@ export const landModelDownloadController = {
       return redirectWithErrors(errors)
     }
 
-    let fileStream
+    let file
     try {
-      fileStream = await dash.openLandModelFile(landModelFilePath(selection))
+      file = await dash.openLandModelFile(landModelFilePath(selection))
     } catch (error) {
       if (Boom.isBoom(error, statusCodes.notFound) && selection.area !== ALL_OF_ENGLAND) {
         return redirectWithErrors([missingAreaError(selection.area)])
@@ -132,11 +187,9 @@ export const landModelDownloadController = {
       throw error
     }
 
-    const response = h
-      .response(fileStream.file)
-      .type(formats[selection.format].contentType)
-      .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(landModelFileName(selection))}`)
-
-    return withContentLength(response, fileStream.contentLength)
+    return downloadResponse(request, h, file, {
+      contentType: formats[selection.format].contentType,
+      fileName: landModelFileName(selection)
+    })
   }
 }

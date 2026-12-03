@@ -11,7 +11,14 @@ describe('dash mock', () => {
     getRecord.mockResolvedValue({ links: [{ name: 'data.csv' }] })
     const result = await openDatasetFile('record-id', 'data.csv')
     expect(result.fileName).toBe('data.csv')
-    expect(await text(result.file)).toBe('Mock download of data.csv\n')
+    expect(await text(await result.stream())).toBe('Mock download of data.csv\n')
+  })
+
+  test('reads a byte range', async () => {
+    getRecord.mockResolvedValue({ links: [{ name: 'data.csv' }] })
+    const result = await openDatasetFile('record-id', 'data.csv')
+    expect(await text(await result.stream(5, 8))).toBe('download')
+    expect(await text(await result.stream(17))).toBe('data.csv\n')
   })
 
   test('rejects unknown links', async () => {
@@ -23,7 +30,7 @@ describe('dash mock', () => {
     const result = await openLandModelFile('NY/grid-10m.gpkg')
     expect(result.fileName).toBe('grid-10m.gpkg')
     expect(result.contentLength).toBe(Buffer.byteLength('Mock download of grid-10m.gpkg\n'))
-    expect(result.file).toHaveProperty('readableObjectMode', false)
+    expect(await result.stream()).toHaveProperty('readableObjectMode', false)
   })
 
   test('has no data for area TR', async () => {

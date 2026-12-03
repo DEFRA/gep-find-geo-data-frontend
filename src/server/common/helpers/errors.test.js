@@ -27,18 +27,29 @@ describe('#errors', () => {
     )
     expect(statusCode).toBe(statusCodes.notFound)
   })
+
+  test('Should keep security headers on error pages', async () => {
+    const { headers } = await server.inject({
+      method: 'GET',
+      url: '/non-existent-path'
+    })
+
+    expect(headers['permissions-policy']).toContain('camera=()')
+    expect(headers['cross-origin-opener-policy']).toBe('same-origin')
+  })
 })
 
 describe('#catchAll', () => {
   const mockErrorLogger = vi.fn()
   const mockStack = 'Mock error stack'
   const errorPage = 'error/index'
-  const mockRequest = (statusCode, headers = {}) => ({
+  const mockRequest = (statusCode, headers = {}, outputHeaders = {}) => ({
     response: {
       isBoom: true,
       stack: mockStack,
       output: {
-        statusCode
+        statusCode,
+        headers: outputHeaders
       }
     },
     headers,
@@ -123,6 +134,17 @@ describe('#catchAll', () => {
     expect(mockToolkitCode).toHaveBeenCalledWith(
       statusCodes.internalServerError
     )
+  })
+
+  test('Should keep headers set on the error', () => {
+    const mockHeader = vi.fn().mockReturnThis()
+
+    catchAll(
+      mockRequest(statusCodes.rangeNotSatisfiable, {}, { 'content-range': 'bytes */7' }),
+      { ...mockToolkit, header: mockHeader }
+    )
+
+    expect(mockHeader).toHaveBeenCalledWith('content-range', 'bytes */7')
   })
 
   test('Should return JSON for requests with Accept application/json', () => {

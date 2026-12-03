@@ -9,22 +9,26 @@ const FAILING_AREA = 'TV'
 
 /**
  * @param {string} fileName
- * @returns {import('./client.js').FileStream}
+ * @returns {import('./client.js').DashFile}
  */
 function placeholder (fileName) {
-  const body = `Mock download of ${fileName}\n`
+  const body = Buffer.from(`Mock download of ${fileName}\n`)
   return {
-    file: Readable.from([Buffer.from(body)], { objectMode: false }),
     contentType: 'text/plain',
-    contentLength: Buffer.byteLength(body),
-    fileName
+    contentLength: body.length,
+    etag: '"mock"',
+    lastModified: new Date('2026-01-01T00:00:00Z'),
+    fileName,
+    async stream (offset = 0, count = body.length - offset) {
+      return Readable.from([body.subarray(offset, offset + count)], { objectMode: false })
+    }
   }
 }
 
 /**
  * @param {string} id
  * @param {string} fileName
- * @returns {Promise<import('./client.js').FileStream>}
+ * @returns {Promise<import('./client.js').DashFile>}
  */
 async function openDatasetFile (id, fileName) {
   const record = await getRecord(id)
@@ -37,7 +41,7 @@ async function openDatasetFile (id, fileName) {
 
 /**
  * @param {string} filePath
- * @returns {Promise<import('./client.js').FileStream>}
+ * @returns {Promise<import('./client.js').DashFile>}
  */
 async function openLandModelFile (filePath) {
   const parts = filePath.split('/')
