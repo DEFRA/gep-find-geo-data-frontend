@@ -1,6 +1,7 @@
 import Boom from '@hapi/boom'
 import { createLogger, logExternalCall } from '../../helpers/logging/logger.js'
 import { config } from '../../../../config/config.js'
+import { statusCodes } from '../../constants/status-codes.js'
 import { DataLakeServiceClient } from '@azure/storage-file-datalake'
 import { DefaultAzureCredential } from '@azure/identity'
 import { getRecord } from '../geonetwork/client.js'
@@ -52,59 +53,85 @@ function isFileNotFound (error) {
 }
 
 /**
- * @param {string} filePath
- * @returns {Promise<import('./client.js').FileStream>}
+ * @param {any} error
+ * @returns {Error}
  */
-async function streamFile (filePath) {
+function logDownloadError (error) {
+  // getProperties is a HEAD request, so its errors only have status and Azure code
+  const azureStatus = [error.statusCode, error.details?.errorCode].filter(Boolean).join(' ')
+  const reason = azureStatus ? `: ${azureStatus}` : ''
+
+  if (isFileNotFound(error)) {
+    logger.info('Dash file not found')
+    return Boom.notFound()
+  } else if (
+    error.name === 'CredentialUnavailableError' ||
+      error.name === 'AggregateAuthenticationError' ||
+      error.name === 'AuthenticationError'
+  ) {
+    logger.error(error, 'No credential available')
+  } else if (error.statusCode === statusCodes.forbidden) {
+    logger.error(error, `Access denied. Check your RBAC role assignments${reason}`)
+  } else {
+    logger.error(error, `Dash file download request failed${reason}`)
+  }
+
+  return new Error('Dash file download request failed')
+}
+
+/**
+ * @param {string} filePath
+ * @returns {Promise<import('./client.js').DashFile>}
+ */
+async function openFile (filePath) {
   const dataLakeServiceClient = GetDataLakeServiceClientAD()
   const fileSystemClient = dataLakeServiceClient.getFileSystemClient(`${config.get('dash.azureFileSystem')}`)
+  const fileClient = fileSystemClient.getFileClient(filePath)
 
+  let properties
   try {
-    const fileClient = fileSystemClient.getFileClient(filePath)
-    const readResponse = await logExternalCall('Azure Data Lake', 'read', () => fileClient.read())
-    logger.debug('Dataset download stream opened')
-
-    return {
-      file: readResponse.readableStreamBody,
-      contentType: readResponse.contentType,
-      contentLength: readResponse.contentLength,
-      fileName: filePath.split('/').slice(-1)[0]
-    }
+    properties = await logExternalCall('Azure Data Lake', 'getProperties', () => fileClient.getProperties())
   } catch (error) {
-    if (isFileNotFound(error)) {
-      logger.info('Dash file not found')
-      throw Boom.notFound()
-    } else if (
-      error.name === 'CredentialUnavailableError' ||
-        error.name === 'AggregateAuthenticationError' ||
-        error.name === 'AuthenticationError'
-    ) {
-      logger.error(error, 'No credential available')
-    } else if (error.code === 'Forbidden') {
-      logger.error(error, 'Access denied. Check your RBAC role assignments')
-    } else {
-      logger.error(error, 'Dash file download request failed')
-    }
+    throw logDownloadError(error)
+  }
 
-    throw new Error('Dash file download request failed')
+  const ifUnchanged = { conditions: { ifMatch: properties.etag } }
+
+  return {
+    contentType: properties.contentType,
+    contentLength: properties.contentLength,
+    etag: properties.etag,
+    lastModified: properties.lastModified,
+    fileName: filePath.split('/').at(-1),
+    async stream (offset, count) {
+      try {
+        const readResponse = await logExternalCall(
+          'Azure Data Lake', 'read', () => fileClient.read(offset, count, ifUnchanged)
+        )
+        logger.debug('Dataset download stream opened')
+        return readResponse.readableStreamBody
+      } catch (error) {
+        throw logDownloadError(error)
+      }
+    }
   }
 }
 
 /**
  * @param {string} id
  * @param {string} fileName
- * @returns {Promise<import('./client.js').FileStream>}
+ * @returns {Promise<import('./client.js').DashFile>}
  */
 async function openDatasetFile (id, fileName) {
-  return streamFile(await GetDatasetFilepath(id, fileName))
+  return openFile(await GetDatasetFilepath(id, fileName))
 }
 
 /**
  * @param {string} filePath Relative to the land model data folder.
- * @returns {Promise<import('./client.js').FileStream>}
+ * @returns {Promise<import('./client.js').DashFile>}
  */
 async function openLandModelFile (filePath) {
-  return streamFile(`${LAND_MODEL_DATA_PATH}/${filePath}`)
+  return openFile(`${LAND_MODEL_DATA_PATH}/${filePath}`)
 }
 
 export { openDatasetFile, openLandModelFile }

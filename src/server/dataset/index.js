@@ -12,8 +12,7 @@ const validateId = {
   }
 }
 
-// Disable ranges, Hapi serves a range by reading from 0, so a resumed download would re-read the whole file
-// TODO: support range requests from Azure
+// The controller serves ranges from Azure, Hapi's own would re-read the file from 0
 const fileResponse = { ranges: false }
 
 export const dataset = {
