@@ -396,7 +396,6 @@ describe('#downloadController', () => {
     expect(response.headers).toMatchObject({
       'content-length': 7,
       'accept-ranges': 'bytes',
-      'x-accel-buffering': 'no',
       etag: '"0x8DC1A2B3C4D5E6F"',
       'last-modified': 'Fri, 02 Jan 2026 03:04:05 GMT'
     })
@@ -418,7 +417,6 @@ describe('#downloadController', () => {
     expect(response.statusCode).toBe(statusCodes.partialContent)
     expect(response.headers['content-range']).toBe(`bytes ${start}-${end}/7`)
     expect(response.headers['content-length']).toBe(end - start + 1)
-    expect(response.headers['x-accel-buffering']).toBe('no')
     expect(response.payload).toBe('a,b\n1,2'.slice(start, end + 1))
   })
 
@@ -645,7 +643,6 @@ describe('#land model download', () => {
     expect(response.headers['accept-ranges']).toBe('bytes')
     expect(response.headers['content-type']).toBe('application/geopackage+sqlite3')
     expect(response.headers['content-disposition']).toBe("attachment; filename*=UTF-8''grid-10m-NY.gpkg")
-    expect(response.headers['x-accel-buffering']).toBe('no')
     expect(response.payload).toBe('gpkg bytes')
   })
 

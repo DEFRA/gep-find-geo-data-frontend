@@ -108,7 +108,6 @@ async function downloadResponse (request, h, file, { contentType, fileName }) {
     .code(range ? statusCodes.partialContent : statusCodes.ok)
     .type(contentType)
     .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`)
-    .header('X-Accel-Buffering', 'no')
     .header('Accept-Ranges', 'bytes')
     .header('ETag', file.etag)
     .header('Last-Modified', file.lastModified.toUTCString())
