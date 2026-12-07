@@ -78,8 +78,8 @@
     "undici": "8.13.1"
   },
   "devDependencies": {
-    "@babel/core": "8.1.4",
-    "@babel/preset-env": "8.0.7",
+    "@babel/core": "8.1.5",
+    "@babel/preset-env": "8.1.4",
     "@emnapi/core": "1.11.1",
     "@emnapi/runtime": "1.11.1",
     "@vitest/coverage-v8": "5.1.2",
