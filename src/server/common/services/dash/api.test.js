@@ -1,13 +1,14 @@
 import { Readable } from 'node:stream'
 import { text } from 'node:stream/consumers'
 import { vi } from 'vitest'
-import { openDatasetFile, openLandModelFile } from './api.js'
+import { getDatasetFileSizes, openDatasetFile, openLandModelFile } from './api.js'
 
 const mocks = vi.hoisted(() => ({
   getRecord: vi.fn(),
   getProperties: vi.fn(),
   read: vi.fn(),
   getFileClient: vi.fn(),
+  listPaths: vi.fn(),
   getFileSystemClient: vi.fn(),
   serviceClient: vi.fn(),
   credential: vi.fn(),
@@ -31,11 +32,14 @@ const loggedError = (message) => expect.objectContaining({ message })
 const lastModified = new Date('2026-01-02T03:04:05Z')
 const ifMatch = { conditions: { ifMatch: '"0x8DC1A2B3C4D5E6F"' } }
 
+beforeEach(() => {
+  mocks.credential.mockImplementation(function () {})
+  mocks.serviceClient.mockImplementation(function () { return { getFileSystemClient: mocks.getFileSystemClient } })
+  mocks.getFileSystemClient.mockReturnValue({ getFileClient: mocks.getFileClient, listPaths: mocks.listPaths })
+})
+
 describe('Dash download', () => {
   beforeEach(() => {
-    mocks.credential.mockImplementation(function () {})
-    mocks.serviceClient.mockImplementation(function () { return { getFileSystemClient: mocks.getFileSystemClient } })
-    mocks.getFileSystemClient.mockReturnValue({ getFileClient: mocks.getFileClient })
     mocks.getFileClient.mockReturnValue({ getProperties: mocks.getProperties, read: mocks.read })
     mocks.getRecord.mockResolvedValue({
       links: [
@@ -51,11 +55,21 @@ describe('Dash download', () => {
     const result = await openDatasetFile('record-id', 'data.csv')
 
     expect(mocks.getRecord).toHaveBeenCalledWith('record-id')
-    expect(mocks.serviceClient).toHaveBeenCalledWith('https://account.dfs.core.windows.net', expect.any(Object))
-    expect(mocks.getFileSystemClient).toHaveBeenCalledWith('datasets')
     expect(mocks.getFileClient).toHaveBeenCalledWith('gep_raw_data/folder/data.csv')
     expect(mocks.read).not.toHaveBeenCalled()
     expect(result).toMatchObject({ contentType: 'text/csv', contentLength: 7, etag: '"0x8DC1A2B3C4D5E6F"', lastModified, fileName: 'data.csv' })
+  })
+
+  test('shares one Azure client between requests', async () => {
+    vi.resetModules()
+    const api = await import('./api.js')
+
+    await api.openDatasetFile('record-id', 'data.csv')
+    await api.openLandModelFile('NY/grid-10m.gpkg')
+
+    expect(mocks.serviceClient).toHaveBeenCalledTimes(1)
+    expect(mocks.serviceClient).toHaveBeenCalledWith('https://account.dfs.core.windows.net', expect.any(Object))
+    expect(mocks.getFileSystemClient).toHaveBeenCalledWith('datasets')
   })
 
   test('reads the whole file from Azure', async () => {
@@ -83,21 +97,31 @@ describe('Dash download', () => {
   test('returns a not found error before contacting Azure when the record is missing', async () => {
     mocks.getRecord.mockResolvedValue(null)
     await expect(openDatasetFile('missing', 'data.csv')).rejects.toMatchObject({ output: { statusCode: 404 } })
-    expect(mocks.serviceClient).not.toHaveBeenCalled()
+    expect(mocks.getFileClient).not.toHaveBeenCalled()
   })
 
   test('propagates metadata lookup failures before contacting Azure', async () => {
     const error = new Error('Metadata unavailable')
     mocks.getRecord.mockRejectedValue(error)
     await expect(openDatasetFile('record-id', 'data.csv')).rejects.toBe(error)
-    expect(mocks.serviceClient).not.toHaveBeenCalled()
+    expect(mocks.getFileClient).not.toHaveBeenCalled()
   })
 
-  test('logs a missing link and handles a failed Azure lookup', async () => {
-    mocks.getRecord.mockResolvedValue({ links: [] })
-    mocks.getProperties.mockRejectedValue(new Error('File not found'))
-    await expect(openDatasetFile('record-id', 'missing.csv')).rejects.toThrow('Dash file download request failed')
+  test.each(['missing.csv', 'other.csv'])('returns a not found error before contacting Azure for %s', async (fileName) => {
+    await expect(openDatasetFile('record-id', fileName)).rejects.toMatchObject({ output: { statusCode: 404 } })
     expect(mocks.debug).toHaveBeenCalledWith('Dataset download link not found')
+    expect(mocks.getFileClient).not.toHaveBeenCalled()
+  })
+
+  test('serves the first link when names are shared', async () => {
+    mocks.getRecord.mockResolvedValue({
+      links: [
+        { name: 'Supporting data', url: 'https://example.com/datasets/gep_raw_data/folder/methodology.pdf' },
+        { name: 'Supporting data', url: 'https://example.com/datasets/gep_raw_data/folder/data.csv' }
+      ]
+    })
+    await openDatasetFile('record-id', 'Supporting data')
+    expect(mocks.getFileClient).toHaveBeenCalledWith('gep_raw_data/folder/methodology.pdf')
   })
 
   test.each(['CredentialUnavailableError', 'AggregateAuthenticationError', 'AuthenticationError'])(
@@ -138,9 +162,126 @@ describe('Dash download', () => {
     const result = await openLandModelFile('NY/grid-10m.gpkg')
 
     expect(mocks.getRecord).not.toHaveBeenCalled()
-    expect(mocks.getFileSystemClient).toHaveBeenCalledWith('datasets')
     expect(mocks.getFileClient).toHaveBeenCalledWith('land_model_data/NY/grid-10m.gpkg')
     expect(result.contentLength).toBe(7)
     expect(result.fileName).toBe('grid-10m.gpkg')
+  })
+})
+
+describe('Dash file sizes', () => {
+  // Each upload goes in its own folder: gep_raw_data/<dataset>/<deposit>
+  const DEPOSIT = 'flood/20260102T000000Z'
+  const FOLDER = `gep_raw_data/${DEPOSIT}`
+  const link = (name, deposit = DEPOSIT) => ({ name, url: `https://example.com/fs/gep_raw_data/${deposit}/${name}` })
+  const filePath = (name, deposit = DEPOSIT) => `gep_raw_data/${deposit}/${name}`
+
+  /** @type {Record<string, { name: string, contentLength?: number, isDirectory?: boolean }[]>} */
+  let listings
+
+  function mockCache (entries = {}) {
+    const store = new Map(Object.entries(entries))
+    return {
+      get: vi.fn(async (key) => store.get(key) ?? null),
+      set: vi.fn(async (key, value) => { store.set(key, value) })
+    }
+  }
+
+  beforeEach(() => {
+    listings = {
+      [FOLDER]: [
+        { name: filePath('flood.gpkg.zip'), contentLength: 592_445_440 },
+        { name: filePath('flood.shp.zip'), contentLength: 261_095_424 },
+        { name: filePath('archive'), isDirectory: true }
+      ]
+    }
+    mocks.listPaths.mockImplementation(async function * ({ path }) {
+      yield * listings[path] ?? []
+    })
+  })
+
+  test('sizes each link from one folder listing', async () => {
+    const cache = mockCache()
+    const record = {
+      links: [
+        link('flood.gpkg.zip'),
+        link('flood.shp.zip'),
+        link('broken.zip'),
+        { ...link('flood.gpkg.zip'), name: 'Supporting data' },
+        { ...link('flood.shp.zip'), name: 'Supporting data' },
+        { name: 'guide.pdf', url: 'https://example.com/guide.pdf' }
+      ]
+    }
+
+    const sizes = await getDatasetFileSizes(record, cache)
+
+    expect(sizes).toEqual(new Map([
+      ['flood.gpkg.zip', 592_445_440],
+      ['flood.shp.zip', 261_095_424],
+      ['Supporting data', 592_445_440]
+    ]))
+    expect(mocks.listPaths).toHaveBeenCalledTimes(1)
+    expect(mocks.listPaths).toHaveBeenCalledWith({ path: FOLDER, recursive: false, abortSignal: expect.any(AbortSignal) })
+    expect(cache.set).toHaveBeenCalledWith(FOLDER, {
+      [filePath('flood.gpkg.zip')]: 592_445_440,
+      [filePath('flood.shp.zip')]: 261_095_424
+    })
+  })
+
+  test('lists each folder a record links to', async () => {
+    const olderDeposit = 'flood/20251201T000000Z'
+    listings[`gep_raw_data/${olderDeposit}`] = [{ name: filePath('flood.gpkg.zip', olderDeposit), contentLength: 588_251_136 }]
+    const record = { links: [link('flood.gpkg.zip'), { ...link('flood.gpkg.zip', olderDeposit), name: 'Previous release' }] }
+
+    const sizes = await getDatasetFileSizes(record, mockCache())
+
+    expect(sizes).toEqual(new Map([['flood.gpkg.zip', 592_445_440], ['Previous release', 588_251_136]]))
+    expect(mocks.listPaths).toHaveBeenCalledTimes(2)
+  })
+
+  test('uses a cached listing', async () => {
+    const cache = mockCache({ [FOLDER]: { [filePath('flood.gpkg.zip')]: 7 } })
+
+    const sizes = await getDatasetFileSizes({ links: [link('flood.gpkg.zip'), link('flood.shp.zip')] }, cache)
+
+    expect(sizes).toEqual(new Map([['flood.gpkg.zip', 7]]))
+    expect(mocks.listPaths).not.toHaveBeenCalled()
+  })
+
+  test('has no sizes when the listing fails', async () => {
+    const cache = mockCache()
+    const error = Object.assign(new Error('denied'), { statusCode: 403, details: { errorCode: 'AuthorizationPermissionMismatch' } })
+    mocks.listPaths.mockImplementation(async function * () {
+      yield * []
+      throw error
+    })
+
+    const sizes = await getDatasetFileSizes({ links: [link('flood.gpkg.zip')] }, cache)
+
+    expect(sizes).toEqual(new Map())
+    expect(mocks.error).toHaveBeenCalledWith(error, 'Dash file size listing failed: 403 AuthorizationPermissionMismatch')
+    expect(cache.set).not.toHaveBeenCalled()
+  })
+
+  test('lists when the cache is down', async () => {
+    const error = new Error('Redis down')
+    const cache = { get: vi.fn().mockRejectedValue(error), set: vi.fn().mockRejectedValue(error) }
+
+    const sizes = await getDatasetFileSizes({ links: [link('flood.gpkg.zip')] }, cache)
+
+    expect(sizes).toEqual(new Map([['flood.gpkg.zip', 592_445_440]]))
+    expect(mocks.error).toHaveBeenCalledWith(error, 'Dash file size cache read failed')
+    expect(mocks.error).toHaveBeenCalledWith(error, 'Dash file size cache write failed')
+  })
+
+  test('has no sizes without Dash links', async () => {
+    const cache = mockCache()
+    const links = [
+      { name: 'guide.pdf', url: 'https://example.com/guide.pdf' },
+      { name: 'malformed.zip', url: `https://example.com/fs/${FOLDER}/%zz.zip` }
+    ]
+
+    expect(await getDatasetFileSizes({ links }, cache)).toEqual(new Map())
+    expect(await getDatasetFileSizes({}, cache)).toEqual(new Map())
+    expect(cache.get).not.toHaveBeenCalled()
   })
 })

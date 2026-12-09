@@ -30,7 +30,7 @@ vi.mock('../logging/logger.js', () => ({
 describe('#getCacheEngine', () => {
   describe('When Redis cache engine has been requested', () => {
     beforeEach(() => {
-      getCacheEngine('redis')
+      getCacheEngine('session', 'redis')
     })
 
     test('Should setup Redis cache', () => {
@@ -44,7 +44,7 @@ describe('#getCacheEngine', () => {
 
   describe('When In memory cache engine has been requested', () => {
     beforeEach(() => {
-      getCacheEngine()
+      getCacheEngine('session')
     })
 
     test('Should setup In memory cache', () => {
@@ -61,7 +61,7 @@ describe('#getCacheEngine', () => {
   describe('When In memory cache engine has been requested in Production', () => {
     beforeEach(() => {
       config.set('isProduction', true)
-      getCacheEngine()
+      getCacheEngine('session')
     })
 
     test('Should log Production warning message', () => {

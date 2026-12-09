@@ -170,24 +170,33 @@ function landModelDownloadFor (record, { query, errors }) {
 
 /**
  * @param {import('../common/services/geonetwork/client.js').MetadataRecord} record
- * @param {string} landModelViewerUrl
- * @param {LandModelRequest} [landModel]
- * @returns {object}
+ * @param {Map<string, number>} fileSizes link name => bytes
  */
-function buildViewModel (record, landModelViewerUrl, landModel = {}) {
-  const links = (record.links ?? []).filter(hasSafeUrl)
-
+function splitLinks (record, fileSizes) {
   const serviceLinks = []
   const downloadLinks = []
 
-  for (const link of links) {
+  for (const link of (record.links ?? []).filter(hasSafeUrl)) {
     const format = extractFormat(link)
     if (format) {
-      downloadLinks.push({ ...link, format })
+      downloadLinks.push({ ...link, format, size: fileSizes.get(link.name) ?? null })
     } else {
       serviceLinks.push(link)
     }
   }
+
+  return { serviceLinks, downloadLinks }
+}
+
+/**
+ * @param {import('../common/services/geonetwork/client.js').MetadataRecord} record
+ * @param {string} landModelViewerUrl
+ * @param {LandModelRequest} [landModel]
+ * @param {Map<string, number>} [fileSizes] link name => bytes
+ * @returns {object}
+ */
+function buildViewModel (record, landModelViewerUrl, landModel = {}, fileSizes = new Map()) {
+  const { serviceLinks, downloadLinks } = splitLinks(record, fileSizes)
 
   const landModelDownload = landModelDownloadFor(record, landModel)
 

@@ -144,6 +144,19 @@ describe('#dataset view-model', () => {
     expect(downloadLinks).toHaveLength(0)
   })
 
+  test('adds known file sizes to download links', () => {
+    const record = {
+      ...baseRecord(),
+      links: [
+        { url: 'https://example.com/data.zip', name: 'data.zip', description: '' },
+        { url: 'https://example.com/guide.pdf', name: 'guide.pdf', description: '' }
+      ]
+    }
+
+    const { downloadLinks } = buildViewModel(record, landModelViewerUrl, {}, new Map([['data.zip', 1024]]))
+    expect(downloadLinks.map((link) => link.size)).toEqual([1024, null])
+  })
+
   test('handles records with no links', () => {
     const { serviceLinks, downloadLinks } = buildViewModel(baseRecord(), landModelViewerUrl)
     expect(serviceLinks).toEqual([])
@@ -174,7 +187,7 @@ describe('#dataset view-model', () => {
       { url: 'https://example.com/spatialdata/wms', name: 'WMS service', description: '' }
     ])
     expect(downloadLinks).toEqual([
-      { url: 'http://example.com/files/data.zip', name: 'data', description: '', format: 'ZIP' }
+      { url: 'http://example.com/files/data.zip', name: 'data', description: '', format: 'ZIP', size: null }
     ])
   })
 

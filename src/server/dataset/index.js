@@ -1,7 +1,11 @@
 import Boom from '@hapi/boom'
 import Validate from '@hapi/validate'
 
+import { config } from '../../config/config.js'
+import { getCacheEngine } from '../common/helpers/session-cache/cache-engine.js'
 import { datasetController, downloadController, landModelDownloadController } from './controller.js'
+
+const FILE_SIZES_CACHE = 'dataset-file-sizes'
 
 const validateId = {
   params: Validate.object({
@@ -18,7 +22,18 @@ const fileResponse = { ranges: false }
 export const dataset = {
   plugin: {
     name: 'dataset',
-    register (server) {
+    async register (server) {
+      await server.cache.provision({
+        name: FILE_SIZES_CACHE,
+        engine: getCacheEngine(FILE_SIZES_CACHE, config.get('session.cache.engine'))
+      })
+      const fileSizes = server.cache({
+        cache: FILE_SIZES_CACHE,
+        segment: 'dataset-file-sizes',
+        expiresIn: config.get('dash.fileSizesCacheTtl')
+      })
+      server.decorate('server', 'datasetFileSizes', fileSizes)
+
       server.route([
         {
           method: 'GET',

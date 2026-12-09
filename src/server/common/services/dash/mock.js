@@ -7,6 +7,9 @@ import { getRecord } from '../geonetwork/client.js'
 const MISSING_AREA = 'TR'
 const FAILING_AREA = 'TV'
 
+// null shows Not available
+const MOCK_SIZES = [52_000, 592_445_440, 1_288_490_189, null]
+
 /**
  * @param {string} fileName
  * @returns {import('./client.js').DashFile}
@@ -56,4 +59,20 @@ async function openLandModelFile (filePath) {
   }
 }
 
-export { openDatasetFile, openLandModelFile }
+/**
+ * @param {import('../geonetwork/client.js').MetadataRecord} record
+ * @param {import('./api.js').FileSizesCache} _cache
+ * @returns {Promise<Map<string, number>>}
+ */
+async function getDatasetFileSizes (record, _cache) {
+  const sizes = new Map()
+  for (const [index, link] of (record.links ?? []).entries()) {
+    const size = MOCK_SIZES[index % MOCK_SIZES.length]
+    if (size !== null) {
+      sizes.set(link.name, size)
+    }
+  }
+  return sizes
+}
+
+export { openDatasetFile, openLandModelFile, getDatasetFileSizes }

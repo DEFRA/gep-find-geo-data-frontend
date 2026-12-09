@@ -412,6 +412,12 @@ export const config = convict({
       default: 'test',
       env: 'AZURE_FILE_SYSTEM'
     },
+    fileSizesCacheTtl: {
+      doc: 'How long dataset file sizes listed from Azure Data Lake are cached, in milliseconds',
+      format: 'nat',
+      default: oneDayMs,
+      env: 'DASH_FILE_SIZES_CACHE_TTL'
+    },
     useMock: {
       doc: 'Serve placeholder downloads instead of reading from Azure Data Lake',
       format: Boolean,

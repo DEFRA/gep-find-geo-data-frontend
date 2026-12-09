@@ -1,12 +1,12 @@
 import { vi } from 'vitest'
-import { openDatasetFile, openLandModelFile } from './client.js'
+import { getDatasetFileSizes, openDatasetFile, openLandModelFile } from './client.js'
 import * as api from './api.js'
 import * as mock from './mock.js'
 
 const { useMock } = vi.hoisted(() => ({ useMock: { value: false } }))
 
-vi.mock('./api.js', () => ({ openDatasetFile: vi.fn(), openLandModelFile: vi.fn() }))
-vi.mock('./mock.js', () => ({ openDatasetFile: vi.fn(), openLandModelFile: vi.fn() }))
+vi.mock('./api.js', () => ({ openDatasetFile: vi.fn(), openLandModelFile: vi.fn(), getDatasetFileSizes: vi.fn() }))
+vi.mock('./mock.js', () => ({ openDatasetFile: vi.fn(), openLandModelFile: vi.fn(), getDatasetFileSizes: vi.fn() }))
 vi.mock('../../../../config/config.js', () => ({
   config: { get: (key) => (key === 'dash.useMock' ? useMock.value : null) }
 }))
@@ -36,15 +36,28 @@ describe('dash client', () => {
     await expect(openDatasetFile('record-id', 'data.csv')).rejects.toBe(error)
   })
 
+  test('forwards file sizes to Azure', async () => {
+    const sizes = new Map([['data.csv', 7]])
+    const record = { links: [] }
+    const cache = {}
+    api.getDatasetFileSizes.mockResolvedValue(sizes)
+    await expect(getDatasetFileSizes(record, cache)).resolves.toBe(sizes)
+    expect(api.getDatasetFileSizes).toHaveBeenCalledWith(record, cache)
+    expect(mock.getDatasetFileSizes).not.toHaveBeenCalled()
+  })
+
   test('uses the mock when configured', async () => {
     useMock.value = true
     mock.openDatasetFile.mockResolvedValue(response)
     mock.openLandModelFile.mockResolvedValue(response)
     await openDatasetFile('record-id', 'data.csv')
     await openLandModelFile('grid-1km.gpkg')
+    await getDatasetFileSizes({ links: [] }, {})
     expect(mock.openDatasetFile).toHaveBeenCalledWith('record-id', 'data.csv')
     expect(mock.openLandModelFile).toHaveBeenCalledWith('grid-1km.gpkg')
+    expect(mock.getDatasetFileSizes).toHaveBeenCalled()
     expect(api.openDatasetFile).not.toHaveBeenCalled()
     expect(api.openLandModelFile).not.toHaveBeenCalled()
+    expect(api.getDatasetFileSizes).not.toHaveBeenCalled()
   })
 })
