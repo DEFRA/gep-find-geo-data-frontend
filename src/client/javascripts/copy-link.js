@@ -1,30 +1,46 @@
+const COPY_CONFIRMATION_MS = 3000
+
 function initCopyLinks () {
   const writeText = globalThis.navigator?.clipboard?.writeText?.bind(globalThis.navigator.clipboard)
   if (!writeText) {
     return
   }
 
+  /** @type {NodeListOf<HTMLButtonElement>} */
   const links = document.querySelectorAll('[data-module="app-copy-link"]')
-  document.documentElement.classList.add('app-copy-link-supported')
 
   for (const link of links) {
+    const label = link.textContent
+    const statusId = link.getAttribute('aria-describedby')
+    const status = statusId ? document.getElementById(statusId) : null
+    let resetTimer
+
+    /** @param {string} text */
+    const setStatus = (text) => {
+      if (status) {
+        status.textContent = text
+      }
+    }
+
+    const reset = () => {
+      clearTimeout(resetTimer)
+      link.textContent = label
+      setStatus('')
+    }
+
     link.removeAttribute('hidden')
 
     link.addEventListener('click', async (e) => {
       e.preventDefault()
-      const status = link.getAttribute('aria-describedby')
-        ? document.getElementById(link.getAttribute('aria-describedby'))
-        : null
+      reset()
 
       try {
         await writeText(link.dataset.appCopyUrl)
-        if (status) {
-          status.textContent = 'Link copied'
-        }
+        link.textContent = 'Copied'
+        setStatus('Link copied')
+        resetTimer = setTimeout(reset, COPY_CONFIRMATION_MS)
       } catch {
-        if (status) {
-          status.textContent = 'Unable to copy link'
-        }
+        setStatus('Unable to copy link')
       }
     })
   }
