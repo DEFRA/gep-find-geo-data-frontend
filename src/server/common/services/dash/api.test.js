@@ -9,8 +9,10 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   getFileClient: vi.fn(),
   listPaths: vi.fn(),
+  listBlobsByHierarchy: vi.fn(),
   getFileSystemClient: vi.fn(),
   serviceClient: vi.fn(),
+  blobServiceClient: vi.fn(),
   credential: vi.fn(),
   debug: vi.fn(),
   info: vi.fn(),
@@ -23,6 +25,7 @@ vi.mock('../../../../config/config.js', () => ({
 }))
 vi.mock('@azure/identity', () => ({ DefaultAzureCredential: mocks.credential }))
 vi.mock('@azure/storage-file-datalake', () => ({ DataLakeServiceClient: mocks.serviceClient }))
+vi.mock('@azure/storage-blob', () => ({ BlobServiceClient: mocks.blobServiceClient }))
 vi.mock('../../helpers/logging/logger.js', () => ({
   logExternalCall: (_service, _operation, call) => call(),
   createLogger: () => ({ debug: mocks.debug, info: mocks.info, error: mocks.error })
@@ -36,6 +39,9 @@ beforeEach(() => {
   mocks.credential.mockImplementation(function () {})
   mocks.serviceClient.mockImplementation(function () { return { getFileSystemClient: mocks.getFileSystemClient } })
   mocks.getFileSystemClient.mockReturnValue({ getFileClient: mocks.getFileClient, listPaths: mocks.listPaths })
+  mocks.blobServiceClient.mockImplementation(function () {
+    return { getContainerClient: () => ({ listBlobsByHierarchy: mocks.listBlobsByHierarchy }) }
+  })
 })
 
 describe('Dash download', () => {
@@ -174,8 +180,9 @@ describe('Dash file sizes', () => {
   const FOLDER = `gep_raw_data/${DEPOSIT}`
   const link = (name, deposit = DEPOSIT) => ({ name, url: `https://example.com/fs/gep_raw_data/${deposit}/${name}` })
   const filePath = (name, deposit = DEPOSIT) => `gep_raw_data/${deposit}/${name}`
+  const blob = (name, contentLength, deposit = DEPOSIT) => ({ kind: 'blob', name: filePath(name, deposit), properties: { contentLength } })
 
-  /** @type {Record<string, { name: string, contentLength?: number, isDirectory?: boolean }[]>} */
+  /** @type {Record<string, object[]>} prefix => items */
   let listings
 
   function mockCache (entries = {}) {
@@ -188,14 +195,14 @@ describe('Dash file sizes', () => {
 
   beforeEach(() => {
     listings = {
-      [FOLDER]: [
-        { name: filePath('flood.gpkg.zip'), contentLength: 592_445_440 },
-        { name: filePath('flood.shp.zip'), contentLength: 261_095_424 },
-        { name: filePath('archive'), isDirectory: true }
+      [`${FOLDER}/`]: [
+        blob('flood.gpkg.zip', 592_445_440),
+        blob('flood.shp.zip', 261_095_424),
+        { kind: 'prefix', name: `${filePath('archive')}/` }
       ]
     }
-    mocks.listPaths.mockImplementation(async function * ({ path }) {
-      yield * listings[path] ?? []
+    mocks.listBlobsByHierarchy.mockImplementation(async function * (_delimiter, { prefix }) {
+      yield * listings[prefix] ?? []
     })
   })
 
@@ -219,8 +226,9 @@ describe('Dash file sizes', () => {
       ['flood.shp.zip', 261_095_424],
       ['Supporting data', 592_445_440]
     ]))
-    expect(mocks.listPaths).toHaveBeenCalledTimes(1)
-    expect(mocks.listPaths).toHaveBeenCalledWith({ path: FOLDER, recursive: false, abortSignal: expect.any(AbortSignal) })
+    expect(mocks.blobServiceClient).toHaveBeenCalledWith('https://account.blob.core.windows.net', expect.any(Object))
+    expect(mocks.listBlobsByHierarchy).toHaveBeenCalledTimes(1)
+    expect(mocks.listBlobsByHierarchy).toHaveBeenCalledWith('/', { prefix: `${FOLDER}/`, abortSignal: expect.any(AbortSignal) })
     expect(cache.set).toHaveBeenCalledWith(FOLDER, {
       [filePath('flood.gpkg.zip')]: 592_445_440,
       [filePath('flood.shp.zip')]: 261_095_424
@@ -229,13 +237,13 @@ describe('Dash file sizes', () => {
 
   test('lists each folder a record links to', async () => {
     const olderDeposit = 'flood/20251201T000000Z'
-    listings[`gep_raw_data/${olderDeposit}`] = [{ name: filePath('flood.gpkg.zip', olderDeposit), contentLength: 588_251_136 }]
+    listings[`gep_raw_data/${olderDeposit}/`] = [blob('flood.gpkg.zip', 588_251_136, olderDeposit)]
     const record = { links: [link('flood.gpkg.zip'), { ...link('flood.gpkg.zip', olderDeposit), name: 'Previous release' }] }
 
     const sizes = await getDatasetFileSizes(record, mockCache())
 
     expect(sizes).toEqual(new Map([['flood.gpkg.zip', 592_445_440], ['Previous release', 588_251_136]]))
-    expect(mocks.listPaths).toHaveBeenCalledTimes(2)
+    expect(mocks.listBlobsByHierarchy).toHaveBeenCalledTimes(2)
   })
 
   test('uses a cached listing', async () => {
@@ -244,13 +252,13 @@ describe('Dash file sizes', () => {
     const sizes = await getDatasetFileSizes({ links: [link('flood.gpkg.zip'), link('flood.shp.zip')] }, cache)
 
     expect(sizes).toEqual(new Map([['flood.gpkg.zip', 7]]))
-    expect(mocks.listPaths).not.toHaveBeenCalled()
+    expect(mocks.listBlobsByHierarchy).not.toHaveBeenCalled()
   })
 
   test('has no sizes when the listing fails', async () => {
     const cache = mockCache()
     const error = Object.assign(new Error('denied'), { statusCode: 403, details: { errorCode: 'AuthorizationPermissionMismatch' } })
-    mocks.listPaths.mockImplementation(async function * () {
+    mocks.listBlobsByHierarchy.mockImplementation(async function * () {
       yield * []
       throw error
     })

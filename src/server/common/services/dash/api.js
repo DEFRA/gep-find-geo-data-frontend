@@ -2,6 +2,7 @@ import Boom from '@hapi/boom'
 import { createLogger, logExternalCall } from '../../helpers/logging/logger.js'
 import { config } from '../../../../config/config.js'
 import { statusCodes } from '../../constants/status-codes.js'
+import { BlobServiceClient } from '@azure/storage-blob'
 import { DataLakeServiceClient } from '@azure/storage-file-datalake'
 import { DefaultAzureCredential } from '@azure/identity'
 import { getRecord } from '../geonetwork/client.js'
@@ -63,10 +64,20 @@ async function getDatasetFilePath (id, fileName) {
   return filePath
 }
 
+const getCredential = once(() => new DefaultAzureCredential())
+
 const getFileSystemClient = once(() => new DataLakeServiceClient(
   `https://${config.get('dash.azureAccountName')}.dfs.core.windows.net`,
-  new DefaultAzureCredential()
+  getCredential()
 ).getFileSystemClient(config.get('dash.azureFileSystem')))
+
+// CDP only resolves blob.core.windows.net to private network, not dfs.
+// So a request to listPaths using dfs is returning a 403, working around by using
+// the blob client instead for listing.
+const getContainerClient = once(() => new BlobServiceClient(
+  `https://${config.get('dash.azureAccountName')}.blob.core.windows.net`,
+  getCredential()
+).getContainerClient(config.get('dash.azureFileSystem')))
 
 /**
  * @param {{ statusCode?: number, details?: { errorCode?: string } }} error
@@ -168,18 +179,17 @@ async function openLandModelFile (filePath) {
  * @returns {Promise<Record<string, number>>} path => bytes
  */
 async function listFolderSizes (folder) {
-  const paths = getFileSystemClient().listPaths({
-    path: folder,
-    recursive: false,
+  const items = getContainerClient().listBlobsByHierarchy('/', {
+    prefix: `${folder}/`,
     abortSignal: AbortSignal.timeout(SIZE_LISTING_TIMEOUT_MS)
   })
 
-  return logExternalCall(AZURE_DATA_LAKE, 'listPaths', async () => {
+  return logExternalCall(AZURE_DATA_LAKE, 'listBlobsByHierarchy', async () => {
     /** @type {Record<string, number>} */
     const sizes = {}
-    for await (const path of paths) {
-      if (!path.isDirectory && path.name && path.contentLength !== undefined) {
-        sizes[path.name] = path.contentLength
+    for await (const item of items) {
+      if (item.kind === 'blob' && item.properties.contentLength !== undefined) {
+        sizes[item.name] = item.properties.contentLength
       }
     }
     return sizes
