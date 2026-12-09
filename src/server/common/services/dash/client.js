@@ -35,4 +35,13 @@ async function openLandModelFile (filePath) {
   return client().openLandModelFile(filePath)
 }
 
-export { openDatasetFile, openLandModelFile }
+/**
+ * @param {import('../geonetwork/client.js').MetadataRecord} record
+ * @param {import('./api.js').FileSizesCache} cache
+ * @returns {Promise<Map<string, number>>} link name => bytes
+ */
+async function getDatasetFileSizes (record, cache) {
+  return client().getDatasetFileSizes(record, cache)
+}
+
+export { openDatasetFile, openLandModelFile, getDatasetFileSizes }

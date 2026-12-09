@@ -1,6 +1,6 @@
 import { text } from 'node:stream/consumers'
 import { vi } from 'vitest'
-import { openDatasetFile, openLandModelFile } from './mock.js'
+import { getDatasetFileSizes, openDatasetFile, openLandModelFile } from './mock.js'
 
 const { getRecord } = vi.hoisted(() => ({ getRecord: vi.fn() }))
 
@@ -24,6 +24,17 @@ describe('dash mock', () => {
   test('rejects unknown links', async () => {
     getRecord.mockResolvedValue({ links: [] })
     await expect(openDatasetFile('record-id', 'data.csv')).rejects.toMatchObject({ output: { statusCode: 404 } })
+  })
+
+  test('cycles through sizes, leaving every fourth link without one', async () => {
+    const record = { links: [{ name: 'data.csv' }, { name: 'data.gpkg' }, { name: 'data.zip' }, { name: 'guide.pdf' }, { name: 'readme.txt' }] }
+
+    expect(await getDatasetFileSizes(record, {})).toEqual(new Map([
+      ['data.csv', 52_000],
+      ['data.gpkg', 592_445_440],
+      ['data.zip', 1_288_490_189],
+      ['readme.txt', 52_000]
+    ]))
   })
 
   test('serves land model files', async () => {

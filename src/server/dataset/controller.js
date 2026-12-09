@@ -133,8 +133,12 @@ export const datasetController = {
     )
     const isJson = mediaType === JSON_MEDIA_TYPE
 
-    const errors = landModelKind(record) && !isJson ? request.yar.flash(landModelErrorsKey(record.id)) : []
-    const viewModel = buildViewModel(record, config.get('landModelViewerUrl'), { query: request.query, errors })
+    const isLandModel = Boolean(landModelKind(record))
+    const errors = isLandModel && !isJson ? request.yar.flash(landModelErrorsKey(record.id)) : []
+    const fileSizes = !isLandModel && canDownload(record)
+      ? await dash.getDatasetFileSizes(record, request.server.datasetFileSizes)
+      : new Map()
+    const viewModel = buildViewModel(record, config.get('landModelViewerUrl'), { query: request.query, errors }, fileSizes)
 
     if (isJson && viewModel.landModelDownload) {
       return h

@@ -5,43 +5,76 @@ import { statusCodes } from '../../constants/status-codes.js'
 import { DataLakeServiceClient } from '@azure/storage-file-datalake'
 import { DefaultAzureCredential } from '@azure/identity'
 import { getRecord } from '../geonetwork/client.js'
+import { posix } from 'node:path'
+import once from 'lodash/once.js'
 
 const LAND_MODEL_DATA_PATH = 'land_model_data'
+const DATASET_DATA_PATH = 'gep_raw_data'
+const AZURE_DATA_LAKE = 'Azure Data Lake'
+
+const SIZE_LISTING_TIMEOUT_MS = 2_000
 
 const logger = createLogger()
 
 /**
+ * @typedef {import('@hapi/catbox').Policy<Record<string, number>, import('@hapi/catbox').PolicyOptions<Record<string, number>>>} FileSizesCache path => bytes, per folder
+ */
+
+/**
+ * @param {import('../geonetwork/client.js').MetadataLink} link
+ * @returns {string | null} Path in the file system, or null for a non-Dash link
+ */
+function datasetFilePath (link) {
+  const segments = link.url?.split('/') ?? []
+  const index = segments.indexOf(DATASET_DATA_PATH)
+  if (index === -1) {
+    return null
+  }
+
+  try {
+    return decodeURIComponent(segments.slice(index).join('/'))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Dataset downloads are requested by link name, not URL. The first link with
+ * that name is used, so links sharing a name all serve the first's file.
  * @param {string} id
  * @param {string} fileName
  * @returns {Promise<string>} filepath
  */
-async function GetDatasetFilepath (id, fileName) {
+async function getDatasetFilePath (id, fileName) {
   logger.debug('Resolving dataset download link')
   const record = await getRecord(id)
   if (!record) {
     throw Boom.notFound()
   }
 
-  for (const link of record.links) {
-    if (link['name'] === fileName) {
-      const splitString = link['url'].split('/')
-      const index = splitString.indexOf('gep_raw_data')
-
-      logger.debug('Dataset download link resolved')
-      return decodeURIComponent(splitString.slice(index).join('/'))
-    }
+  const link = record.links?.find((candidate) => candidate.name === fileName)
+  const filePath = link ? datasetFilePath(link) : null
+  if (!filePath) {
+    logger.debug('Dataset download link not found')
+    throw Boom.notFound()
   }
 
-  logger.debug('Dataset download link not found')
-  return 'Dash file link not found'
+  logger.debug('Dataset download link resolved')
+  return filePath
 }
 
-function GetDataLakeServiceClientAD () {
-  const dataLakeServiceClient = new DataLakeServiceClient(
-      `https://${config.get('dash.azureAccountName')}.dfs.core.windows.net`,
-      new DefaultAzureCredential())
+const getFileSystemClient = once(() => new DataLakeServiceClient(
+  `https://${config.get('dash.azureAccountName')}.dfs.core.windows.net`,
+  new DefaultAzureCredential()
+).getFileSystemClient(config.get('dash.azureFileSystem')))
 
-  return dataLakeServiceClient
+/**
+ * @param {{ statusCode?: number, details?: { errorCode?: string } }} error
+ * @returns {string} The Azure status as a log suffix, or empty if none
+ */
+function azureReason (error) {
+  const azureStatus = [error.statusCode, error.details?.errorCode].filter(Boolean).join(' ')
+  return azureStatus ? `: ${azureStatus}` : ''
 }
 
 /**
@@ -57,9 +90,7 @@ function isFileNotFound (error) {
  * @returns {Error}
  */
 function logDownloadError (error) {
-  // getProperties is a HEAD request, so its errors only have status and Azure code
-  const azureStatus = [error.statusCode, error.details?.errorCode].filter(Boolean).join(' ')
-  const reason = azureStatus ? `: ${azureStatus}` : ''
+  const reason = azureReason(error)
 
   if (isFileNotFound(error)) {
     logger.info('Dash file not found')
@@ -84,13 +115,11 @@ function logDownloadError (error) {
  * @returns {Promise<import('./client.js').DashFile>}
  */
 async function openFile (filePath) {
-  const dataLakeServiceClient = GetDataLakeServiceClientAD()
-  const fileSystemClient = dataLakeServiceClient.getFileSystemClient(`${config.get('dash.azureFileSystem')}`)
-  const fileClient = fileSystemClient.getFileClient(filePath)
+  const fileClient = getFileSystemClient().getFileClient(filePath)
 
   let properties
   try {
-    properties = await logExternalCall('Azure Data Lake', 'getProperties', () => fileClient.getProperties())
+    properties = await logExternalCall(AZURE_DATA_LAKE, 'getProperties', () => fileClient.getProperties())
   } catch (error) {
     throw logDownloadError(error)
   }
@@ -106,7 +135,7 @@ async function openFile (filePath) {
     async stream (offset, count) {
       try {
         const readResponse = await logExternalCall(
-          'Azure Data Lake', 'read', () => fileClient.read(offset, count, ifUnchanged)
+          AZURE_DATA_LAKE, 'read', () => fileClient.read(offset, count, ifUnchanged)
         )
         logger.debug('Dataset download stream opened')
         return readResponse.readableStreamBody
@@ -123,7 +152,7 @@ async function openFile (filePath) {
  * @returns {Promise<import('./client.js').DashFile>}
  */
 async function openDatasetFile (id, fileName) {
-  return openFile(await GetDatasetFilepath(id, fileName))
+  return openFile(await getDatasetFilePath(id, fileName))
 }
 
 /**
@@ -134,4 +163,109 @@ async function openLandModelFile (filePath) {
   return openFile(`${LAND_MODEL_DATA_PATH}/${filePath}`)
 }
 
-export { openDatasetFile, openLandModelFile }
+/**
+ * @param {string} folder
+ * @returns {Promise<Record<string, number>>} path => bytes
+ */
+async function listFolderSizes (folder) {
+  const paths = getFileSystemClient().listPaths({
+    path: folder,
+    recursive: false,
+    abortSignal: AbortSignal.timeout(SIZE_LISTING_TIMEOUT_MS)
+  })
+
+  return logExternalCall(AZURE_DATA_LAKE, 'listPaths', async () => {
+    /** @type {Record<string, number>} */
+    const sizes = {}
+    for await (const path of paths) {
+      if (!path.isDirectory && path.name && path.contentLength !== undefined) {
+        sizes[path.name] = path.contentLength
+      }
+    }
+    return sizes
+  })
+}
+
+/**
+ * @param {FileSizesCache} cache
+ * @param {string} folder
+ * @returns {Promise<Record<string, number> | null>} null when not cached or the cache is unavailable
+ */
+async function getCachedFolder (cache, folder) {
+  try {
+    return await cache.get(folder)
+  } catch (error) {
+    logger.error(error, 'Dash file size cache read failed')
+    return null
+  }
+}
+
+/**
+ * @param {FileSizesCache} cache
+ * @param {string} folder
+ * @param {Record<string, number>} sizes
+ */
+async function setCachedFolder (cache, folder, sizes) {
+  try {
+    await cache.set(folder, sizes)
+  } catch (error) {
+    logger.error(error, 'Dash file size cache write failed')
+  }
+}
+
+/**
+ * @param {FileSizesCache} cache
+ * @param {string} folder
+ * @returns {Promise<Record<string, number>>} path => bytes, empty when the folder can't be listed
+ */
+async function cachedFolderSizes (cache, folder) {
+  const cached = await getCachedFolder(cache, folder)
+  if (cached) {
+    return cached
+  }
+
+  let sizes
+  try {
+    sizes = await listFolderSizes(folder)
+  } catch (error) {
+    logger.error(error, `Dash file size listing failed${azureReason(error)}`)
+    return {}
+  }
+
+  await setCachedFolder(cache, folder, sizes)
+  return sizes
+}
+
+/**
+ * Lists the deposit folder the record links point to, caching the results.
+ * Each deposit gets a new folder and its link is added after its files, so a cached listing doesn't go stale.
+ * @param {import('../geonetwork/client.js').MetadataRecord} record
+ * @param {FileSizesCache} cache
+ * @returns {Promise<Map<string, number>>} link name => file size in bytes, excluding links without a known size
+ */
+async function getDatasetFileSizes (record, cache) {
+  /** @type {Map<string, string | null>} */
+  const pathsByName = new Map()
+  for (const link of record.links ?? []) {
+    // First link wins, as it does for downloads
+    if (!pathsByName.has(link.name)) {
+      pathsByName.set(link.name, datasetFilePath(link))
+    }
+  }
+
+  const filePaths = [...pathsByName.values()].filter((filePath) => filePath !== null)
+  const folders = new Set(filePaths.map((filePath) => posix.dirname(filePath)))
+  const listings = await Promise.all([...folders].map((folder) => cachedFolderSizes(cache, folder)))
+  const sizes = Object.assign({}, ...listings)
+
+  const sizesByName = new Map()
+  for (const [name, filePath] of pathsByName) {
+    if (filePath && Object.hasOwn(sizes, filePath)) {
+      sizesByName.set(name, sizes[filePath])
+    }
+  }
+
+  return sizesByName
+}
+
+export { openDatasetFile, openLandModelFile, getDatasetFileSizes }

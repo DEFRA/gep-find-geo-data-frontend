@@ -6,20 +6,25 @@
 
   {% set downloadRows = [] %}
   {% for link in downloadLinks %}
-    {% set dlHtml %}<a href="download/{{ record.id }}/{{ link.name | urlencode }}" class="govuk-link" download>Download<span class="govuk-visually-hidden"> {{ link.name }}</span></a>{% endset %}
+    {% set size = link.size | formatFileSize %}
+    {% set dlHtml %}<a href="download/{{ record.id }}/{{ link.name | urlencode }}" class="govuk-link" download>Download<span class="govuk-visually-hidden"> {{ link.name }}{% if size %} ({{ size }}){% endif %}</span></a>{% endset %}
     {% set downloadRows = (downloadRows.push([
       { text: link.name, classes: "app-dataset-data__name" },
       { text: link.format, classes: "app-dataset-data__col--fit" },
+      { text: size or "Not available", classes: "app-dataset-data__col--fit" },
       { html: dlHtml, classes: "app-dataset-data__col--action" }
     ]), downloadRows) %}
   {% endfor %}
 
-  {{ govukTable({
-    head: [
-      { html: '<span class="govuk-visually-hidden">File</span>' },
-      { text: "Format", classes: "app-dataset-data__col--fit" },
-      { text: "Action", classes: "app-dataset-data__col--action" }
-    ],
-    rows: downloadRows
-  }) }}
+  <div class="app-dataset-data__files">
+    {{ govukTable({
+      head: [
+        { html: '<span class="govuk-visually-hidden">File</span>' },
+        { text: "Format", classes: "app-dataset-data__col--fit" },
+        { text: "Size", classes: "app-dataset-data__col--fit" },
+        { text: "Action", classes: "app-dataset-data__col--action" }
+      ],
+      rows: downloadRows
+    }) }}
+  </div>
 </div>

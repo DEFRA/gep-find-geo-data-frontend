@@ -71,6 +71,49 @@
   overflow-wrap: anywhere;
 }
 
+// Too narrow for four columns, each file stacks: name, format size, Download
+.app-dataset-data__files {
+  container-type: inline-size;
+}
+
+@container (max-width: 30em) {
+  .app-dataset-data__files .govuk-table__head {
+    @include govuk-visually-hidden;
+  }
+
+  .app-dataset-data__files .govuk-table__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: govuk-spacing(1) govuk-spacing(3);
+    padding: govuk-spacing(2) 0;
+    border-bottom: 1px solid var(--govuk-border-colour);
+  }
+
+  .app-dataset-data__files .govuk-table__row:last-child {
+    border-bottom: none;
+  }
+
+  .app-dataset-data__files .govuk-table__cell {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .app-dataset-data__files .app-dataset-data__name {
+    flex-basis: 100%;
+  }
+
+  .app-dataset-data__files .app-dataset-data__col--fit {
+    color: var(--govuk-secondary-text-colour);
+    white-space: nowrap;
+  }
+
+  .app-dataset-data__files .app-dataset-data__col--action {
+    margin-left: auto;
+  }
+}
+
 .app-dataset-data .govuk-table__body .govuk-table__row:last-child .govuk-table__cell {
   border-bottom: none;
 }

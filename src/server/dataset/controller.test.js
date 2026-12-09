@@ -7,10 +7,11 @@ import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
 
-const { mockGetRecord, mockOpenDatasetFile, mockOpenLandModelFile } = vi.hoisted(() => ({
+const { mockGetRecord, mockOpenDatasetFile, mockOpenLandModelFile, mockGetDatasetFileSizes } = vi.hoisted(() => ({
   mockGetRecord: vi.fn(),
   mockOpenDatasetFile: vi.fn(),
-  mockOpenLandModelFile: vi.fn()
+  mockOpenLandModelFile: vi.fn(),
+  mockGetDatasetFileSizes: vi.fn()
 }))
 
 vi.mock('../common/services/geonetwork/client.js', () => ({
@@ -19,7 +20,8 @@ vi.mock('../common/services/geonetwork/client.js', () => ({
 
 vi.mock('../common/services/dash/client.js', () => ({
   openDatasetFile: mockOpenDatasetFile,
-  openLandModelFile: mockOpenLandModelFile
+  openLandModelFile: mockOpenLandModelFile,
+  getDatasetFileSizes: mockGetDatasetFileSizes
 }))
 
 function exampleRecord (overrides = {}) {
@@ -65,6 +67,8 @@ describe('#datasetController', () => {
 
   beforeEach(() => {
     mockGetRecord.mockReset()
+    mockGetDatasetFileSizes.mockReset()
+    mockGetDatasetFileSizes.mockResolvedValue(new Map())
   })
 
   test('forwards the id from the URL to the client', async () => {
@@ -185,6 +189,31 @@ describe('#datasetController', () => {
     expect(result).toContain('href="download/92b43165-0dd0-4e69-a712-1e49bb5aa0d0/report%20%231%3F.zip"')
   })
 
+  test('shows file sizes in the download table', async () => {
+    const record = exampleRecord({
+      links: [
+        { url: 'https://example.com/files/flood.gpkg.zip', name: 'flood.gpkg.zip', description: '' },
+        { url: 'https://example.com/files/flood.shp.zip', name: 'flood.shp.zip', description: '' }
+      ]
+    })
+    mockGetRecord.mockResolvedValue(record)
+    mockGetDatasetFileSizes.mockResolvedValue(new Map([['flood.gpkg.zip', 592_445_440]]))
+
+    const { result } = await injectWithAcceptedEula(server, {
+      method: 'GET',
+      url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
+      auth: mockAuthCredentials
+    })
+    const $ = load(result)
+
+    expect(server.datasetFileSizes).toBeDefined()
+    expect(mockGetDatasetFileSizes).toHaveBeenCalledWith(record, server.datasetFileSizes)
+    expect($('thead th:nth-child(3)').text()).toBe('Size')
+    expect($('tbody td:nth-child(3)').map((_, cell) => $(cell).text()).get()).toEqual(['565 MB', 'Not available'])
+    expect($('a[download]').first().text()).toBe('Download flood.gpkg.zip (565 MB)')
+    expect($('a[download]').last().text()).toBe('Download flood.shp.zip')
+  })
+
   test('hides download links for restricted download datasets', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord({
       catalogueCategories: ['restrictedDownloadDatasets'],
@@ -201,6 +230,7 @@ describe('#datasetController', () => {
     expect(result).toContain('View on map')
     expect(result).toContain('View this data on a map')
     expect(result).not.toContain('Download this data')
+    expect(mockGetDatasetFileSizes).not.toHaveBeenCalled()
   })
 
   test('renders category and keyword links as search filters', async () => {
@@ -538,6 +568,7 @@ describe('#land model download', () => {
     mockGetRecord.mockReset()
     mockGetRecord.mockResolvedValue(gridRecord())
     mockOpenLandModelFile.mockReset()
+    mockGetDatasetFileSizes.mockReset()
   })
 
   const get = (url, headers = {}) => injectWithAcceptedEula(server, { method: 'GET', url, headers, auth: mockAuthCredentials })
@@ -553,6 +584,7 @@ describe('#land model download', () => {
     const $ = load(result)
 
     expect($('table a[download]')).toHaveLength(0)
+    expect(mockGetDatasetFileSizes).not.toHaveBeenCalled()
     expect($('form#land-model-download').attr('action')).toBe(downloadUrl)
     expect($('#land-model-download button[data-prevent-double-click="true"]').text().trim()).toBe('Download')
     expect($('#land-model-options .govuk-inset-text').hasClass('app-js-fallback')).toBe(true)
