@@ -118,14 +118,6 @@
   border-bottom: none;
 }
 
-.app-copy-link-table-cell {
-  display: none;
-}
-
-.app-copy-link-supported .app-copy-link-table-cell {
-  display: table-cell;
-}
-
 .app-link-button {
   @include govuk-font($size: 19);
   background: none;

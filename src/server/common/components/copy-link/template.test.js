@@ -18,6 +18,18 @@ describe('Copy link component', () => {
     expect($copyLink('#copy-service-1-status').attr('aria-live')).toBe('polite')
   })
 
+  test('renders a no-JS open link fallback', () => {
+    const $copyLink = renderComponent('copy-link', {
+      id: 'copy-service-1',
+      url: 'https://example.com/service'
+    })
+
+    const $link = $copyLink('a.app-js-fallback')
+    expect($link.attr('href')).toBe('https://example.com/service')
+    expect($link.attr('target')).toBeUndefined()
+    expect($link.text().trim()).toBe('Open link')
+  })
+
   test('defaults the button text', () => {
     const $copyLink = renderComponent('copy-link', {
       id: 'copy-service-1',

@@ -16,8 +16,8 @@ describe('copy-link enhancement', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    vi.useRealTimers()
     document.body.innerHTML = ''
-    document.documentElement.classList.remove('app-copy-link-supported')
   })
 
   it('keeps copy links hidden when the Clipboard API is unavailable', () => {
@@ -27,7 +27,6 @@ describe('copy-link enhancement', () => {
     initCopyLinks()
 
     expect(document.querySelector('[data-module="app-copy-link"]').hasAttribute('hidden')).toBe(true)
-    expect(document.documentElement.classList.contains('app-copy-link-supported')).toBe(false)
   })
 
   it('reveals copy buttons, copies the target URL and announces success', async () => {
@@ -41,9 +40,26 @@ describe('copy-link enhancement', () => {
     await Promise.resolve()
 
     expect(button.hasAttribute('hidden')).toBe(false)
-    expect(document.documentElement.classList.contains('app-copy-link-supported')).toBe(true)
     expect(writeText).toHaveBeenCalledWith('https://example.com/service')
     expect(document.getElementById('copy-status').textContent).toBe('Link copied')
+  })
+
+  it('shows a copied confirmation then restores the button', async () => {
+    vi.useFakeTimers()
+    setBody()
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+
+    initCopyLinks()
+    const button = document.querySelector('[data-module="app-copy-link"]')
+    button.dispatchEvent(new globalThis.MouseEvent('click', { bubbles: true, cancelable: true }))
+    await Promise.resolve()
+
+    expect(button.textContent).toBe('Copied')
+
+    vi.advanceTimersByTime(3000)
+
+    expect(button.textContent).toBe('Copy link')
+    expect(document.getElementById('copy-status').textContent).toBe('')
   })
 
   it('announces clipboard write failures without navigating', async () => {

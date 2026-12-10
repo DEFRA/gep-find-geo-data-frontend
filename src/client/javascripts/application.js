@@ -12,7 +12,6 @@ import {
 import { initCookieBanner, initCookiesPage } from './cookie-consent.js'
 import { initCopyLinks } from './copy-link.js'
 import { initLandModelDownload } from './land-model-download.js'
-import { initMockLinks } from './mock-links.js'
 import { initReadMore } from './read-more.js'
 import { initSearch } from './search.js'
 
@@ -28,6 +27,5 @@ initCookieBanner()
 initCookiesPage()
 initCopyLinks()
 initLandModelDownload()
-initMockLinks()
 initReadMore()
 initSearch()

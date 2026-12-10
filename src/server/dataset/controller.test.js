@@ -172,6 +172,7 @@ describe('#datasetController', () => {
     expect(statusCode).toBe(statusCodes.ok)
     expect(result).toContain('More about this data')
     expect(result).toContain('Download this data')
+    expect(result).toContain('href="https://example.com/service/wms"')
     expect(result).toContain('ZIP')
   })
 
