@@ -670,7 +670,7 @@ describe('#land model download', () => {
 
     const response = await get(`${downloadUrl}?gridSize=10m&area=NY&format=gpkg`)
 
-    expect(mockOpenLandModelFile).toHaveBeenCalledWith('NY/grid-10m.gpkg')
+    expect(mockOpenLandModelFile).toHaveBeenCalledWith('grid/NY/grid-10m.gpkg')
     expect(response.statusCode).toBe(statusCodes.ok)
     expect(response.headers['content-length']).toBe(10)
     expect(response.headers['accept-ranges']).toBe('bytes')

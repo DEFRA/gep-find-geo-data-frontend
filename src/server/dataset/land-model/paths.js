@@ -19,7 +19,12 @@ function baseName ({ kind, gridSize }) {
  */
 function landModelFilePath (selection) {
   const fileName = `${baseName(selection)}.${formats[selection.format].extension}`
-  return selection.area === ALL_OF_ENGLAND ? fileName : `${selection.area}/${fileName}`
+  if (selection.area === ALL_OF_ENGLAND) {
+    return fileName
+  }
+
+  const folder = selection.kind === GRID ? 'grid' : 'parcels'
+  return `${folder}/${selection.area}/${fileName}`
 }
 
 /**
