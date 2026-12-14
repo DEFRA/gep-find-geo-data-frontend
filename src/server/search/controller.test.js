@@ -276,6 +276,8 @@ describe('#searchController', () => {
       expect(result).toContain('Last 12 months')
       expect(result).toContain('Since date')
       expect(result).toContain('Time period')
+      expect(result).toContain('You will be asked for a date')
+      expect(result).toContain('You will be asked for a start and end year')
     })
 
     test('pre-selects the since radio, preserves day/month/year and renders its chip', async () => {

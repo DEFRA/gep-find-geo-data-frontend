@@ -50,12 +50,14 @@
         {
           value: "since",
           text: "Since date",
+          hint: { text: "You will be asked for a date", classes: "govuk-visually-hidden" },
           checked: dateFilter.mode === "since",
           conditional: { html: sinceDateHtml }
         },
         {
           value: "period",
           text: "Time period",
+          hint: { text: "You will be asked for a start and end year", classes: "govuk-visually-hidden" },
           checked: dateFilter.mode === "period",
           conditional: { html: periodHtml }
         }
