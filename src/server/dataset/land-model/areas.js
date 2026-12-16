@@ -3,7 +3,7 @@
 const areas = [
   'NT', 'NU', 'NX', 'NY', 'NZ',
   'SD', 'SE', 'SJ', 'SK', 'SO', 'SP', 'SS', 'ST', 'SU', 'SV', 'SW', 'SX', 'SY', 'SZ',
-  'TA', 'TF', 'TG', 'TL', 'TM', 'TQ', 'TR', 'TV'
+  'TA', 'TF', 'TG', 'TL', 'TM', 'TQ', 'TR', 'TV', 'OV'
 ]
 
 const ALL_OF_ENGLAND = 'all'
