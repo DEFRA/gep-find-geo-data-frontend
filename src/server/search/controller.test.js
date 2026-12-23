@@ -1,10 +1,10 @@
 import { vi } from 'vitest'
-import { load } from 'cheerio'
 
 import { config } from '../../config/config.js'
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
+import { parseHtml } from '../../../test-helpers/parse-html.js'
 
 const { mockSearch } = vi.hoisted(() => ({
   mockSearch: vi.fn()
@@ -139,8 +139,8 @@ describe('#searchController', () => {
         auth: mockAuthCredentials
       })
 
-      const $ = load(result)
-      expect($('.govuk-service-navigation__link[aria-current="page"]').attr('href')).toBe('/search')
+      const document = parseHtml(result)
+      expect(document.querySelector('.govuk-service-navigation__link[aria-current="page"]').getAttribute('href')).toBe('/search')
     })
 
     describe('satisfaction survey', () => {
@@ -164,7 +164,7 @@ describe('#searchController', () => {
           auth: mockAuthCredentials
         })
 
-        expect(load(result)(`.govuk-feedback a[href="${surveyUrl}"]`)).toHaveLength(1)
+        expect(parseHtml(result).querySelectorAll(`.govuk-feedback a[href="${surveyUrl}"]`)).toHaveLength(1)
       })
 
       test('is hidden when no survey URL is set', async () => {
@@ -176,7 +176,7 @@ describe('#searchController', () => {
           auth: mockAuthCredentials
         })
 
-        expect(load(result)('.govuk-feedback')).toHaveLength(0)
+        expect(parseHtml(result).querySelectorAll('.govuk-feedback')).toHaveLength(0)
       })
     })
 

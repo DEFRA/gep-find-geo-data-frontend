@@ -50,7 +50,7 @@ describe('#land model download view-model', () => {
       { value: 'cog', text: 'Cloud Optimised GeoTIFF', selected: true }
     ])
     expect(model.details).toEqual({
-      summary: 'Grid squares of 10 metres by 10 metres, covering all of England (about 1.5GB)',
+      summary: 'Grid squares of 10 metres by 10 metres, covering all of England (about 1.6GB)',
       warning: null
     })
   })

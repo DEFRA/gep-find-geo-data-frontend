@@ -6,65 +6,63 @@ const shortText = 'A short abstract.'
 describe('Read more component', () => {
   test('renders paragraphs from the text', () => {
     const text = 'First paragraph.\n\nSecond paragraph.'
-    const $ = renderComponent('read-more', { id: 'test', text })
+    const document = renderComponent('read-more', { id: 'test', text })
 
-    const paras = $('p.govuk-body')
-    expect(paras).toHaveLength(2)
-    expect(paras.eq(0).text()).toBe('First paragraph.')
-    expect(paras.eq(1).text()).toBe('Second paragraph.')
+    expect([...document.querySelectorAll('p.govuk-body')].map((paragraph) => paragraph.textContent)).toEqual(['First paragraph.', 'Second paragraph.'])
   })
 
   test('sets data-module attribute', () => {
-    const $ = renderComponent('read-more', { id: 'test', text: shortText })
+    const document = renderComponent('read-more', { id: 'test', text: shortText })
 
-    expect($('[data-module="app-read-more"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-module="app-read-more"]')).toHaveLength(1)
   })
 
   test('sets character limit data attribute when provided', () => {
-    const $ = renderComponent('read-more', {
+    const document = renderComponent('read-more', {
       id: 'test',
       text: longText,
       characterLimit: 200
     })
 
-    expect($('[data-module="app-read-more"]').attr('data-app-read-more-limit')).toBe('200')
+    expect(document.querySelector('[data-module="app-read-more"]').getAttribute('data-app-read-more-limit')).toBe('200')
   })
 
   test('omits character limit data attribute when not provided', () => {
-    const $ = renderComponent('read-more', { id: 'test', text: shortText })
+    const document = renderComponent('read-more', { id: 'test', text: shortText })
 
-    expect($('[data-module="app-read-more"]').attr('data-app-read-more-limit')).toBeUndefined()
+    expect(document.querySelector('[data-module="app-read-more"]').hasAttribute('data-app-read-more-limit')).toBe(false)
   })
 
   test('renders content div with correct id', () => {
-    const $ = renderComponent('read-more', { id: 'summary', text: shortText })
+    const document = renderComponent('read-more', { id: 'summary', text: shortText })
 
-    expect($('#summary-content')).toHaveLength(1)
+    expect(document.querySelectorAll('#summary-content')).toHaveLength(1)
   })
 
   test('renders hidden toggle button', () => {
-    const $ = renderComponent('read-more', { id: 'test', text: shortText })
+    const document = renderComponent('read-more', { id: 'test', text: shortText })
 
-    const $button = $('button')
-    expect($button).toHaveLength(1)
-    expect($button.attr('type')).toBe('button')
-    expect($button.attr('hidden')).toBe('hidden')
-    expect($button.text().trim()).toBe('Show more')
+    const buttons = document.querySelectorAll('button')
+    expect(buttons).toHaveLength(1)
+    const [button] = buttons
+    expect(button.getAttribute('type')).toBe('button')
+    expect(button.hidden).toBe(true)
+    expect(button.textContent.trim()).toBe('Show more')
   })
 
   test('button has accessible attributes', () => {
-    const $ = renderComponent('read-more', { id: 'test', text: shortText })
+    const document = renderComponent('read-more', { id: 'test', text: shortText })
 
-    const $button = $('button')
-    expect($button.attr('aria-expanded')).toBe('false')
-    expect($button.attr('aria-controls')).toBe('test-content')
+    const button = document.querySelector('button')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(button.getAttribute('aria-controls')).toBe('test-content')
   })
 
   test('button has link-button styling class', () => {
-    const $ = renderComponent('read-more', { id: 'test', text: shortText })
+    const document = renderComponent('read-more', { id: 'test', text: shortText })
 
-    const $button = $('button')
-    expect($button.hasClass('app-link-button')).toBe(true)
-    expect($button.hasClass('app-read-more__toggle')).toBe(true)
+    const button = document.querySelector('button')
+    expect(button.classList.contains('app-link-button')).toBe(true)
+    expect(button.classList.contains('app-read-more__toggle')).toBe(true)
   })
 })

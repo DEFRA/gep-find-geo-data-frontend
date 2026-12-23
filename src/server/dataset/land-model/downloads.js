@@ -41,22 +41,21 @@ const formats = {
 const VECTOR_FORMATS = ['gpkg', 'parquet']
 
 // Sizes are in MB rounded
-// TODO: replace 123 with actual sizes when known
 /** @type {LandModelGridSize[]} */
 const gridSizes = [
-  { id: '10m', label: '10 metres by 10 metres', shortLabel: '10 metre', nationalFormats: ['cog'], areaFormats: VECTOR_FORMATS, nationalSizes: { cog: 1500 }, areaSizes: { gpkg: 123, parquet: 123 } },
-  { id: '100m', label: '100 metres by 100 metres', shortLabel: '100 metre', nationalFormats: VECTOR_FORMATS, areaFormats: VECTOR_FORMATS, nationalSizes: { gpkg: 40000, parquet: 2100 }, areaSizes: { gpkg: 123, parquet: 123 } },
-  { id: '1km', label: '1 kilometre by 1 kilometre', shortLabel: '1 kilometre', nationalFormats: VECTOR_FORMATS, areaFormats: [], nationalSizes: { gpkg: 123, parquet: 123 } },
-  { id: '10km', label: '10 kilometres by 10 kilometres', shortLabel: '10 kilometre', nationalFormats: VECTOR_FORMATS, areaFormats: [], nationalSizes: { gpkg: 123, parquet: 123 } },
-  { id: '100km', label: '100 kilometres by 100 kilometres', shortLabel: '100 kilometre', nationalFormats: VECTOR_FORMATS, areaFormats: [], nationalSizes: { gpkg: 123, parquet: 123 } }
+  { id: '10m', label: '10 metres by 10 metres', shortLabel: '10 metre', nationalFormats: ['cog'], areaFormats: VECTOR_FORMATS, nationalSizes: { cog: 1600 }, areaSizes: { gpkg: 17800, parquet: 2800 } },
+  { id: '100m', label: '100 metres by 100 metres', shortLabel: '100 metre', nationalFormats: VECTOR_FORMATS, areaFormats: VECTOR_FORMATS, nationalSizes: { gpkg: 41000, parquet: 2100 }, areaSizes: { gpkg: 3000, parquet: 140 } },
+  { id: '1km', label: '1 kilometre by 1 kilometre', shortLabel: '1 kilometre', nationalFormats: VECTOR_FORMATS, areaFormats: [], nationalSizes: { gpkg: 1300, parquet: 84 } },
+  { id: '10km', label: '10 kilometres by 10 kilometres', shortLabel: '10 kilometre', nationalFormats: VECTOR_FORMATS, areaFormats: [], nationalSizes: { gpkg: 71, parquet: 5.7 } },
+  { id: '100km', label: '100 kilometres by 100 kilometres', shortLabel: '100 kilometre', nationalFormats: VECTOR_FORMATS, areaFormats: [], nationalSizes: { gpkg: 0.44, parquet: 0.06 } }
 ]
 
 /** @type {LandModelDownloadOption} */
 const features = {
   nationalFormats: VECTOR_FORMATS,
   areaFormats: VECTOR_FORMATS,
-  nationalSizes: { gpkg: 150000, parquet: 19000 },
-  areaSizes: { gpkg: 123, parquet: 123 }
+  nationalSizes: { gpkg: 150000, parquet: 19300 },
+  areaSizes: { gpkg: 24300, parquet: 3000 }
 }
 
 /**

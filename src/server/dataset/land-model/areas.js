@@ -1,9 +1,9 @@
 // 100km British National Grid squares that intersect England
 /** @type {string[]} */
 const areas = [
-  'NT', 'NU', 'NX', 'NY', 'NZ',
+  'NT', 'NU', 'NX', 'NY', 'NZ', 'OV',
   'SD', 'SE', 'SJ', 'SK', 'SO', 'SP', 'SS', 'ST', 'SU', 'SV', 'SW', 'SX', 'SY', 'SZ',
-  'TA', 'TF', 'TG', 'TL', 'TM', 'TQ', 'TR', 'TV', 'OV'
+  'TA', 'TF', 'TG', 'TL', 'TM', 'TQ', 'TR', 'TV'
 ]
 
 const ALL_OF_ENGLAND = 'all'
