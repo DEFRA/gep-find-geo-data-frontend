@@ -1,15 +1,14 @@
-import { load } from 'cheerio'
-
 import { config } from '../../config/config.js'
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
+import { parseHtml } from '../../../test-helpers/parse-html.js'
 
 const guidanceUrl = config.get('guidanceUrl')
 
 describe('#homeController', () => {
   let server
-  let $
+  let document
   let statusCode
 
   beforeAll(async () => {
@@ -22,7 +21,7 @@ describe('#homeController', () => {
       auth: mockAuthCredentials
     })
     statusCode = response.statusCode
-    $ = load(response.result)
+    document = parseHtml(response.result)
   })
 
   afterAll(async () => {
@@ -31,12 +30,12 @@ describe('#homeController', () => {
 
   test('renders the hub page', () => {
     expect(statusCode).toBe(statusCodes.ok)
-    expect($('title').text()).toContain('Home | ATLAS - Defra Group')
-    expect($('h1').text()).toBe('Find and use Defra Group geospatial data')
+    expect(document.querySelector('title').textContent).toContain('Home | ATLAS - Defra Group')
+    expect(document.querySelector('h1').textContent).toBe('Find and use Defra Group geospatial data')
   })
 
   test('links to the configured services', () => {
-    const hrefs = $('main a').map((_i, el) => $(el).attr('href')).get()
+    const hrefs = [...document.querySelectorAll('main a')].map((link) => link.getAttribute('href'))
 
     expect(hrefs).toEqual(expect.arrayContaining([
       '/search',
@@ -48,10 +47,10 @@ describe('#homeController', () => {
   })
 
   test('opens guidance in a new tab', () => {
-    const guidance = $(`main a[href="${guidanceUrl}"]`)
+    const guidance = document.querySelector(`main a[href="${guidanceUrl}"]`)
 
-    expect(guidance.attr('target')).toBe('_blank')
-    expect(guidance.attr('rel')).toBe('noreferrer noopener')
-    expect(guidance.text()).toContain('(opens in a new tab)')
+    expect(guidance.getAttribute('target')).toBe('_blank')
+    expect(guidance.getAttribute('rel')).toBe('noreferrer noopener')
+    expect(guidance.textContent).toContain('(opens in a new tab)')
   })
 })

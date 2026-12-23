@@ -87,7 +87,6 @@
     "audit-ci": "7.1.0",
     "autoprefixer": "10.7.1",
     "babel-loader": "10.1.1",
-    "cheerio": "1.2.0",
     "clean-webpack-plugin": "4.0.0",
     "copy-webpack-plugin": "14.0.0",
     "eslint": "9.39.4",

@@ -1,11 +1,11 @@
 import { Readable } from 'node:stream'
 import Boom from '@hapi/boom'
 import { vi } from 'vitest'
-import { load } from 'cheerio'
 
 import { createServer } from '../server.js'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { mockAuthCredentials, injectWithAcceptedEula } from '../common/test-helpers/auth.js'
+import { parseHtml } from '../../../test-helpers/parse-html.js'
 
 const { mockGetRecord, mockOpenDatasetFile, mockOpenLandModelFile, mockGetDatasetFileSizes } = vi.hoisted(() => ({
   mockGetRecord: vi.fn(),
@@ -205,14 +205,15 @@ describe('#datasetController', () => {
       url: '/dataset/92b43165-0dd0-4e69-a712-1e49bb5aa0d0',
       auth: mockAuthCredentials
     })
-    const $ = load(result)
+    const document = parseHtml(result)
 
     expect(server.datasetFileSizes).toBeDefined()
     expect(mockGetDatasetFileSizes).toHaveBeenCalledWith(record, server.datasetFileSizes)
-    expect($('thead th:nth-child(3)').text()).toBe('Size')
-    expect($('tbody td:nth-child(3)').map((_, cell) => $(cell).text()).get()).toEqual(['565 MB', 'Not available'])
-    expect($('a[download]').first().text()).toBe('Download flood.gpkg.zip (565 MB)')
-    expect($('a[download]').last().text()).toBe('Download flood.shp.zip')
+    expect(document.querySelector('thead th:nth-child(3)').textContent).toBe('Size')
+    expect([...document.querySelectorAll('tbody td:nth-child(3)')].map((cell) => cell.textContent)).toEqual(['565 MB', 'Not available'])
+    const downloadTexts = [...document.querySelectorAll('a[download]')].map((link) => link.textContent)
+    expect(downloadTexts.at(0)).toBe('Download flood.gpkg.zip (565 MB)')
+    expect(downloadTexts.at(-1)).toBe('Download flood.shp.zip')
   })
 
   test('hides download links for restricted download datasets', async () => {
@@ -338,12 +339,15 @@ describe('#datasetController', () => {
       auth: mockAuthCredentials
     })
 
-    const $ = load(result)
-    const sidebar = $('.app-dataset-sidebar')
-    const heading = sidebar.find('h2').filter((i, el) => $(el).text() === 'Resolution')
-    expect(heading.prevAll('h2').first().text()).toBe('Contact publisher')
-    expect(heading.next('p.govuk-body').text()).toBe('1:250,000, 2m')
-    expect(heading.next('p').next('hr').hasClass('govuk-section-break--visible')).toBe(true)
+    const document = parseHtml(result)
+    const headings = [...document.querySelectorAll('.app-dataset-sidebar h2')]
+    const index = headings.findIndex((heading) => heading.textContent === 'Resolution')
+    expect(headings[index - 1].textContent).toBe('Contact publisher')
+
+    const value = headings[index].nextElementSibling
+    expect(value.matches('p.govuk-body')).toBe(true)
+    expect(value.textContent).toBe('1:250,000, 2m')
+    expect(value.nextElementSibling.matches('hr.govuk-section-break--visible')).toBe(true)
   })
 
   test('omits Resolution when no value is supplied', async () => {
@@ -578,29 +582,29 @@ describe('#land model download', () => {
 
   const followRedirect = (response) => get(response.headers.location.split('#')[0], { cookie: cookieFrom(response) })
 
-  const formGroup = ($, id) => $(`#${id}`).closest('.govuk-form-group')
+  const formGroup = (document, id) => document.getElementById(id).closest('.govuk-form-group')
 
   test('replaces the file table with the land model form', async () => {
     const { result } = await get(datasetUrl)
-    const $ = load(result)
+    const document = parseHtml(result)
 
-    expect($('table a[download]')).toHaveLength(0)
+    expect(document.querySelectorAll('table a[download]')).toHaveLength(0)
     expect(mockGetDatasetFileSizes).not.toHaveBeenCalled()
-    expect($('form#land-model-download').attr('action')).toBe(downloadUrl)
-    expect($('#land-model-download button[data-prevent-double-click="true"]').text().trim()).toBe('Download')
-    expect($('#land-model-options .govuk-inset-text').hasClass('app-js-fallback')).toBe(true)
+    expect(document.querySelector('form#land-model-download').getAttribute('action')).toBe(downloadUrl)
+    expect(document.querySelector('#land-model-download button[data-prevent-double-click="true"]').textContent.trim()).toBe('Download')
+    expect(document.querySelector('#land-model-options .govuk-inset-text').classList.contains('app-js-fallback')).toBe(true)
   })
 
   test('nests the questions that apply under the grid size', async () => {
     const { result } = await get(`${datasetUrl}?gridSize=10m&area=NY`)
-    const $ = load(result)
-    const inset = $('#land-model-options .govuk-inset-text')
+    const document = parseHtml(result)
+    const inset = document.querySelector('#land-model-options .govuk-inset-text')
 
-    expect(formGroup($, 'land-model-area-select').hasClass('app-js-fallback')).toBe(false)
-    expect(formGroup($, 'land-model-format-select').hasClass('app-js-fallback')).toBe(false)
-    expect(inset.find('p.app-js-only').text()).toContain('dominant values')
-    expect(inset.find('#land-model-area-select')).toHaveLength(1)
-    expect(inset.find('#land-model-format-select')).toHaveLength(1)
+    expect(formGroup(document, 'land-model-area-select').classList.contains('app-js-fallback')).toBe(false)
+    expect(formGroup(document, 'land-model-format-select').classList.contains('app-js-fallback')).toBe(false)
+    expect(inset.querySelector('p.app-js-only').textContent).toContain('dominant values')
+    expect(inset.querySelectorAll('#land-model-area-select')).toHaveLength(1)
+    expect(inset.querySelectorAll('#land-model-format-select')).toHaveLength(1)
   })
 
   test.each([
@@ -608,33 +612,33 @@ describe('#land model download', () => {
     ['gridSize=10m&area=all', 'land-model-format-select', 'Format: Cloud Optimised GeoTIFF']
   ])('shows the implied answer as text for %s', async (query, id, text) => {
     const { result } = await get(`${datasetUrl}?${query}`)
-    const $ = load(result)
+    const document = parseHtml(result)
 
-    const inset = $('#land-model-options .govuk-inset-text')
+    const inset = document.querySelector('#land-model-options .govuk-inset-text')
 
-    expect(formGroup($, id).hasClass('app-js-fallback')).toBe(true)
-    expect(inset.hasClass('app-js-fallback')).toBe(false)
-    expect(inset.find(`p.app-js-only:contains("${text}")`)).toHaveLength(1)
+    expect(formGroup(document, id).classList.contains('app-js-fallback')).toBe(true)
+    expect(inset.classList.contains('app-js-fallback')).toBe(false)
+    expect([...inset.querySelectorAll('p.app-js-only')].some((paragraph) => paragraph.textContent.includes(text))).toBe(true)
   })
 
   test('warns about large files under the area question', async () => {
     const { result } = await get(`${datasetUrl}?gridSize=100m&area=all&format=gpkg`)
-    const $ = load(result)
-    const partials = $('#land-model-options .govuk-inset-text > [data-app-partial]').map((_i, partial) => partial.attribs.id).get()
+    const document = parseHtml(result)
+    const partials = [...document.querySelectorAll('#land-model-options .govuk-inset-text > [data-app-partial]')].map((partial) => partial.id)
 
     expect(partials).toEqual(['land-model-area', 'land-model-warning', 'land-model-format'])
-    expect($('#land-model-warning .govuk-warning-text').text()).toContain('about 41GB')
+    expect(document.querySelector('#land-model-warning .govuk-warning-text').textContent).toContain('about 41GB')
   })
 
   test('features skip the grid size question', async () => {
     mockGetRecord.mockResolvedValue(exampleRecord({ catalogueCategories: ['landModelParcels'] }))
 
     const { result } = await get(`${datasetUrl}?area=NY&format=parquet`)
-    const $ = load(result)
+    const document = parseHtml(result)
 
-    expect($('#land-model-grid-size-select')).toHaveLength(0)
-    expect($('#land-model-options .govuk-inset-text')).toHaveLength(0)
-    expect($('#land-model-format-select option[selected]').val()).toBe('parquet')
+    expect(document.querySelectorAll('#land-model-grid-size-select')).toHaveLength(0)
+    expect(document.querySelectorAll('#land-model-options .govuk-inset-text')).toHaveLength(0)
+    expect(document.querySelector('#land-model-format-select option[selected]').value).toBe('parquet')
   })
 
   test('hides the form for restricted download datasets', async () => {
@@ -643,7 +647,7 @@ describe('#land model download', () => {
     const { statusCode, result } = await get(datasetUrl)
 
     expect(statusCode).toBe(statusCodes.ok)
-    expect(load(result)('#land-model-download')).toHaveLength(0)
+    expect(parseHtml(result).querySelectorAll('#land-model-download')).toHaveLength(0)
   })
 
   test('returns partials for JSON requests', async () => {
@@ -696,10 +700,10 @@ describe('#land model download', () => {
     expect(mockOpenLandModelFile).not.toHaveBeenCalled()
     expect(response.headers.location).toBe(`${datasetUrl}?gridSize=10m&area=all&format=cog#land-model-error-summary`)
 
-    const $ = load((await followRedirect(response)).result)
-    expect($('#land-model-format-select-error').text()).toContain('Format must be Cloud Optimised GeoTIFF for the 10 metre grid in all of England')
-    expect($('#land-model-format-select option').map((_i, option) => $(option).val()).get()).toEqual(['', 'cog'])
-    expect($('#land-model-format-select option[selected]')).toHaveLength(0)
+    const document = parseHtml((await followRedirect(response)).result)
+    expect(document.querySelector('#land-model-format-select-error').textContent).toContain('Format must be Cloud Optimised GeoTIFF for the 10 metre grid in all of England')
+    expect([...document.querySelectorAll('#land-model-format-select option')].map((option) => option.value)).toEqual(['', 'cog'])
+    expect(document.querySelectorAll('#land-model-format-select option[selected]')).toHaveLength(0)
   })
 
   test('redirects with an error for a missing area', async () => {
@@ -710,20 +714,20 @@ describe('#land model download', () => {
     expect(mockOpenLandModelFile).not.toHaveBeenCalled()
 
     const page = await followRedirect(response)
-    const $ = load(page.result)
+    const document = parseHtml(page.result)
 
-    expect($('title').text()).toMatch(/^\s*Error: Flood Extents/)
-    expect($('.app-dataset-data > #land-model-error-summary a[href="#land-model-area-select"]').text()).toBe('Select an area')
-    expect($('#land-model-area-select-error').text()).toContain('Select an area')
-    expect($('#land-model-grid-size-select option[selected]').val()).toBe('10m')
+    expect(document.querySelector('title').textContent).toMatch(/^\s*Error: Flood Extents/)
+    expect(document.querySelector('.app-dataset-data > #land-model-error-summary a[href="#land-model-area-select"]').textContent).toBe('Select an area')
+    expect(document.querySelector('#land-model-area-select-error').textContent).toContain('Select an area')
+    expect(document.querySelector('#land-model-grid-size-select option[selected]').value).toBe('10m')
   })
 
   test('shows errors only once', async () => {
     const page = await followRedirect(await get(`${downloadUrl}?gridSize=10m`))
-    expect(load(page.result)('.govuk-error-summary')).toHaveLength(1)
+    expect(parseHtml(page.result).querySelectorAll('.govuk-error-summary')).toHaveLength(1)
 
     const again = await get(`${datasetUrl}?gridSize=10m`, { cookie: cookieFrom(page) })
-    expect(load(again.result)('.govuk-error-summary')).toHaveLength(0)
+    expect(parseHtml(again.result).querySelectorAll('.govuk-error-summary')).toHaveLength(0)
   })
 
   test('keeps errors with their dataset', async () => {
@@ -732,10 +736,10 @@ describe('#land model download', () => {
 
     mockGetRecord.mockResolvedValueOnce(gridRecord({ id: otherId }))
     const other = await get(`/dataset/${otherId}`, { cookie: cookieFrom(response) })
-    expect(load(other.result)('.govuk-error-summary')).toHaveLength(0)
+    expect(parseHtml(other.result).querySelectorAll('.govuk-error-summary')).toHaveLength(0)
 
-    const $ = load((await followRedirect(response)).result)
-    expect($('.govuk-error-summary').text()).toContain('Select an area')
+    const document = parseHtml((await followRedirect(response)).result)
+    expect(document.querySelector('.govuk-error-summary').textContent).toContain('Select an area')
   })
 
   test('reports an area with no data', async () => {
@@ -745,10 +749,10 @@ describe('#land model download', () => {
 
     expect(response.headers.location).toBe(`${datasetUrl}?gridSize=100m&area=SV&format=parquet#land-model-error-summary`)
 
-    const $ = load((await followRedirect(response)).result)
-    expect($('.govuk-error-summary').text()).toContain('There is no data for area SV, select a different area')
-    expect($('#land-model-area-select option[selected]').val()).toBe('SV')
-    expect($('#land-model-format-select option[selected]').val()).toBe('parquet')
+    const document = parseHtml((await followRedirect(response)).result)
+    expect(document.querySelector('.govuk-error-summary').textContent).toContain('There is no data for area SV, select a different area')
+    expect(document.querySelector('#land-model-area-select option[selected]').value).toBe('SV')
+    expect(document.querySelector('#land-model-format-select option[selected]').value).toBe('parquet')
   })
 
   test('returns 404 for a missing national file', async () => {

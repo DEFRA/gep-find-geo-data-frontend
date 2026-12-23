@@ -1,8 +1,8 @@
-import { load } from 'cheerio'
 import { addMonths } from 'date-fns'
 import { config } from '../../config/config.js'
 import { createServer } from '../server.js'
 import { mockAuthCredentials } from '../common/test-helpers/auth.js'
+import { parseHtml } from '../../../test-helpers/parse-html.js'
 
 const cookieName = config.get('eula.cookieName')
 const acceptedCookie = `${cookieName}=accepted`
@@ -22,13 +22,13 @@ describe('EULA acceptance', () => {
   const get = (url, cookie = '') => server.inject({ url, auth: mockAuthCredentials, headers: { cookie } })
   async function submit (payload, url = '/eula') {
     const page = await get(url)
-    const $ = load(page.payload)
+    const document = parseHtml(page.payload)
     return server.inject({
       method: 'POST',
       url: '/eula',
       auth: mockAuthCredentials,
       headers: { cookie: page.headers['set-cookie'].map(value => value.split(';')[0]).join('; ') },
-      payload: { crumb: $('input[name="crumb"]').val(), returnUrl: $('input[name="returnUrl"]').val(), ...payload }
+      payload: { crumb: document.querySelector('input[name="crumb"]').value, returnUrl: document.querySelector('input[name="returnUrl"]').value, ...payload }
     })
   }
 
@@ -46,10 +46,10 @@ describe('EULA acceptance', () => {
   test('accepted users reach search and can revisit the EULA using the footer', async () => {
     const response = await get('/search', acceptedCookie)
     expect(response.statusCode).toBe(200)
-    expect(load(response.payload)('footer a[href="/eula"]').text()).toBe('End User Licence Agreement')
+    expect(parseHtml(response.payload).querySelector('footer a[href="/eula"]').textContent).toBe('End User Licence Agreement')
     const page = await get('/eula', acceptedCookie)
     expect(page.statusCode).toBe(200)
-    expect(load(page.payload)('input[name="acceptEula"]:checked')).toHaveLength(1)
+    expect(parseHtml(page.payload).querySelectorAll('input[name="acceptEula"]:checked')).toHaveLength(1)
   })
 
   test.each(['/search', '/eula'])('migrates existing acceptance on %s', async url => {
@@ -58,7 +58,7 @@ describe('EULA acceptance', () => {
     expect(response.headers['set-cookie']).toContainEqual(expect.stringMatching(/^atlas_eula=accepted;/))
     expect(response.headers['set-cookie']).toContainEqual(expect.stringMatching(/^search_find_eula=.*Max-Age=0/))
     if (url === '/eula') {
-      expect(load(response.payload)('input[name="acceptEula"]:checked')).toHaveLength(1)
+      expect(parseHtml(response.payload).querySelectorAll('input[name="acceptEula"]:checked')).toHaveLength(1)
     }
   })
 
@@ -70,21 +70,22 @@ describe('EULA acceptance', () => {
   test.each(['', `${cookieName}=false`, `${cookieName}=true`, `${cookieName}=rejected`])('leaves the checkbox unchecked without saved acceptance: %s', async cookie => {
     const page = await get('/eula', cookie)
     expect(page.statusCode).toBe(200)
-    expect(load(page.payload)('input[name="acceptEula"]:checked')).toHaveLength(0)
+    expect(parseHtml(page.payload).querySelectorAll('input[name="acceptEula"]:checked')).toHaveLength(0)
   })
 
   test('renders the supplied content and configured full licence link', async () => {
     config.set('eula.url', 'https://example.com/licence')
     try {
       const page = await get('/eula')
-      const $ = load(page.payload)
-      expect($('h1').text()).toBe('Before you continue')
-      expect($('main li').map((_, el) => $(el).text()).get()).toEqual([
+      const document = parseHtml(page.payload)
+      expect(document.querySelector('h1').textContent).toBe('Before you continue')
+      expect([...document.querySelectorAll('main li')].map((item) => item.textContent)).toEqual([
         'not to share your account', 'to use data only for approved Defra business purposes',
         'to comply with data licence restrictions', 'not to redistribute restricted datasets'
       ])
-      expect($('a[href="https://example.com/licence"]').attr('target')).toBe('_blank')
-      expect($('a[href="https://example.com/licence"]').attr('rel')).toContain('noopener')
+      const licenceLink = document.querySelector('a[href="https://example.com/licence"]')
+      expect(licenceLink.getAttribute('target')).toBe('_blank')
+      expect(licenceLink.getAttribute('rel')).toContain('noopener')
     } finally {
       config.set('eula.url', defaultEulaUrl)
     }
@@ -93,10 +94,10 @@ describe('EULA acceptance', () => {
   test.each([{}, { acceptEula: 'false' }, { acceptEula: ['accepted', 'false'] }])('requires the checkbox for %j', async payload => {
     const response = await submit(payload)
     expect(response.statusCode).toBe(400)
-    const $ = load(response.payload)
-    expect($('.govuk-error-summary a').text()).toBe(errorMessage)
-    expect($('#acceptEula-error').text()).toContain(errorMessage)
-    expect($('title').text()).toContain('Error: Before you continue')
+    const document = parseHtml(response.payload)
+    expect(document.querySelector('.govuk-error-summary a').textContent).toBe(errorMessage)
+    expect(document.querySelector('#acceptEula-error').textContent).toContain(errorMessage)
+    expect(document.querySelector('title').textContent).toContain('Error: Before you continue')
     expect((response.headers['set-cookie'] ?? []).join(';')).not.toContain(acceptedCookie)
   })
 
@@ -133,12 +134,12 @@ describe('EULA acceptance', () => {
     const url = '/search?q=water&sort=titleAsc'
     const response = await submit({}, `/eula?returnUrl=${encodeURIComponent(url)}`)
     expect(response.statusCode).toBe(400)
-    expect(load(response.payload)('input[name="returnUrl"]').val()).toBe(url)
+    expect(parseHtml(response.payload).querySelector('input[name="returnUrl"]').value).toBe(url)
   })
 
   test.each(['https://evil.com', '//evil.com', '/.//evil.com', '/\\evil.com'])('rejects unsafe return URL %s on both GET and POST', async returnUrl => {
     const page = await get(`/eula?returnUrl=${encodeURIComponent(returnUrl)}`)
-    expect(load(page.payload)('input[name="returnUrl"]').val()).toBe('/')
+    expect(parseHtml(page.payload).querySelector('input[name="returnUrl"]').value).toBe('/')
     const response = await submit({ acceptEula: 'accepted', returnUrl })
     expect(response.headers.location).toBe('/')
   })

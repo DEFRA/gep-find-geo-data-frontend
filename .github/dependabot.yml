@@ -24,7 +24,6 @@ updates:
           - 'audit-ci'
           - 'autoprefixer'
           - 'babel-loader'
-          - 'cheerio'
           - 'clean-webpack-plugin'
           - 'copy-webpack-plugin'
           - 'cssnano'
