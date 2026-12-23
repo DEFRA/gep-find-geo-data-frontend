@@ -623,7 +623,7 @@ describe('#land model download', () => {
     const partials = $('#land-model-options .govuk-inset-text > [data-app-partial]').map((_i, partial) => partial.attribs.id).get()
 
     expect(partials).toEqual(['land-model-area', 'land-model-warning', 'land-model-format'])
-    expect($('#land-model-warning .govuk-warning-text').text()).toContain('about 40GB')
+    expect($('#land-model-warning .govuk-warning-text').text()).toContain('about 41GB')
   })
 
   test('features skip the grid size question', async () => {
